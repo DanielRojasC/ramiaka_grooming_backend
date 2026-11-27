@@ -1,0 +1,36 @@
+package com.ramiaka.grooming.pet.service;
+
+import com.ramiaka.grooming.pet.PetApi;
+import com.ramiaka.grooming.pet.controller.dto.PetDetailResponse;
+import com.ramiaka.grooming.pet.controller.dto.PetSummaryResponse;
+import com.ramiaka.grooming.pet.controller.dto.UpdatePetRequest;
+import com.ramiaka.grooming.shared.web.ListStatus;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+public interface PetService extends PetApi {
+
+    /**
+     * @param query raw {@code q} parameter; blank means no filter, a single or over-long term is rejected
+     * @param clientId restricts the listing to one owner; an unknown id yields an empty page
+     * @param pageable already sanitized (sort whitelist and page size cap)
+     */
+    Page<PetSummaryResponse> list(
+            @Nullable String query, ListStatus status, @Nullable Long clientId, Pageable pageable);
+
+    /** @throws com.ramiaka.grooming.shared.error.exception.NotFoundException {@code PET_NOT_FOUND} */
+    PetDetailResponse get(Long id);
+
+    /**
+     * Replaces the editable fields. Order: version format (400) → 404 → version (409) → catalog/breed (422).
+     * {@code clientId} is immutable. A no-op update keeps the version and emits no audit event.
+     */
+    PetDetailResponse update(Long id, UpdatePetRequest request);
+
+    /** Idempotent: an already inactive pet answers 200 without validating {@code version} (format is always checked). */
+    PetDetailResponse deactivate(Long id, String version);
+
+    /** Idempotent: an already active pet answers 200 without validating {@code version} (format is always checked). */
+    PetDetailResponse reactivate(Long id, String version);
+}

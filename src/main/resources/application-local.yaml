@@ -1,0 +1,26 @@
+# Local development against Postgres on the host (ADR 0001 — no Docker Compose).
+spring:
+  docker:
+    compose:
+      enabled: false
+
+logging:
+  level:
+    com.ramiaka.grooming: debug
+    org.springframework.web: info
+    org.hibernate.SQL: debug
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+  health:
+    # Mailpit/MinIO are not required locally (ADR 0001 — no Docker).
+    mail:
+      enabled: false

@@ -1,0 +1,292 @@
+package com.ramiaka.grooming.pet.service.impl;
+
+import com.ramiaka.grooming.audit.AuditAction;
+import com.ramiaka.grooming.audit.AuditRecorder;
+import com.ramiaka.grooming.catalog.model.ageunit.AgeUnit;
+import com.ramiaka.grooming.catalog.model.breed.Breed;
+import com.ramiaka.grooming.catalog.model.coattype.CoatType;
+import com.ramiaka.grooming.catalog.model.petsize.PetSize;
+import com.ramiaka.grooming.catalog.model.sex.Sex;
+import com.ramiaka.grooming.catalog.model.species.Species;
+import com.ramiaka.grooming.catalog.repository.ageunit.AgeUnitRepository;
+import com.ramiaka.grooming.catalog.repository.breed.BreedRepository;
+import com.ramiaka.grooming.catalog.repository.coattype.CoatTypeRepository;
+import com.ramiaka.grooming.catalog.repository.petsize.PetSizeRepository;
+import com.ramiaka.grooming.catalog.repository.sex.SexRepository;
+import com.ramiaka.grooming.catalog.repository.species.SpeciesRepository;
+import com.ramiaka.grooming.client.ClientApi;
+import com.ramiaka.grooming.client.ClientContact;
+import com.ramiaka.grooming.pet.NewPetCommand;
+import com.ramiaka.grooming.pet.PetSnapshot;
+import com.ramiaka.grooming.pet.controller.dto.PetDetailResponse;
+import com.ramiaka.grooming.pet.controller.dto.PetSummaryResponse;
+import com.ramiaka.grooming.pet.controller.dto.UpdatePetRequest;
+import com.ramiaka.grooming.pet.exception.enums.PetError;
+import com.ramiaka.grooming.pet.model.pet.Pet;
+import com.ramiaka.grooming.pet.repository.pet.PetRepository;
+import com.ramiaka.grooming.pet.repository.pet.PetSpecifications;
+import com.ramiaka.grooming.pet.service.PetService;
+import com.ramiaka.grooming.shared.error.exception.BusinessRuleException;
+import com.ramiaka.grooming.shared.error.exception.NotFoundException;
+import com.ramiaka.grooming.shared.web.ListStatus;
+import com.ramiaka.grooming.shared.web.PageRequests;
+import com.ramiaka.grooming.shared.web.SearchTerm;
+import com.ramiaka.grooming.shared.web.VersionParam;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class PetServiceImpl implements PetService {
+
+    private static final String ENTITY = "Pet";
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Order.asc("name"));
+    private static final Set<String> TEXT_SORTS = Set.of("name");
+
+    private final PetRepository pets;
+    private final SpeciesRepository species;
+    private final BreedRepository breeds;
+    private final SexRepository sexes;
+    private final PetSizeRepository sizes;
+    private final CoatTypeRepository coatTypes;
+    private final AgeUnitRepository ageUnits;
+    private final AuditRecorder audit;
+    private final ClientApi clientApi;
+
+    public PetServiceImpl(
+            PetRepository pets,
+            SpeciesRepository species,
+            BreedRepository breeds,
+            SexRepository sexes,
+            PetSizeRepository sizes,
+            CoatTypeRepository coatTypes,
+            AgeUnitRepository ageUnits,
+            AuditRecorder audit,
+            ClientApi clientApi) {
+        this.pets = pets;
+        this.species = species;
+        this.breeds = breeds;
+        this.sexes = sexes;
+        this.sizes = sizes;
+        this.coatTypes = coatTypes;
+        this.ageUnits = ageUnits;
+        this.audit = audit;
+        this.clientApi = clientApi;
+    }
+
+    @Override
+    @Transactional
+    public List<PetSnapshot> createForClient(long clientId, List<NewPetCommand> commands) {
+        var created = new ArrayList<PetSnapshot>(commands.size());
+        for (var command : commands) {
+            created.add(createOne(clientId, command));
+        }
+        return List.copyOf(created);
+    }
+
+    @Override
+    public Page<PetSummaryResponse> list(
+            @Nullable String query, ListStatus status, @Nullable Long clientId, Pageable pageable) {
+        var term = SearchTerm.parse(query);
+        var ownerIds = term == null ? List.<Long>of() : clientApi.findIdsMatching(term);
+        var stablePage = PageRequests.withStableSort(pageable, DEFAULT_SORT, TEXT_SORTS);
+        var page = pets.findAll(PetSpecifications.of(term, ownerIds, status.activeFilter(), clientId), stablePage);
+
+        var owners = clientApi.findContactsByIds(
+                page.getContent().stream().map(Pet::getClientId).distinct().toList());
+        return page.map(pet -> PetSummaryResponse.from(
+                pet, Objects.requireNonNull(owners.get(pet.getClientId()), "owner of pet " + pet.getId())));
+    }
+
+    @Override
+    public PetDetailResponse get(Long id) {
+        return toDetail(requirePet(id));
+    }
+
+    @Override
+    @Transactional
+    public PetDetailResponse update(Long id, UpdatePetRequest request) {
+        var expected = VersionParam.parse(request.version());
+        var pet = pets.findByIdForUpdate(id).orElseThrow(() -> new NotFoundException(PetError.PET_NOT_FOUND));
+        pet.verifyVersion(expected);
+
+        var specie = resolveSpecies(pet, request.specieId());
+        var breed = resolveOptionalCatalog(breeds, request.breedId(), pet.getBreedId(), pet.getBreed());
+        if (breed != null && !breed.getSpecies().getId().equals(specie.getId())) {
+            throw new BusinessRuleException(PetError.BREED_SPECIES_MISMATCH);
+        }
+        var sex = resolveOptionalCatalog(sexes, request.sexId(), pet.getSexId(), pet.getSex());
+        var size = resolveOptionalCatalog(sizes, request.sizeId(), pet.getSizeId(), pet.getSize());
+        var coatType = resolveOptionalCatalog(coatTypes, request.coatTypeId(), pet.getCoatTypeId(), pet.getCoatType());
+
+        var changed = pet.update(
+                request.name(),
+                specie,
+                breed,
+                sex,
+                size,
+                coatType,
+                request.color(),
+                request.notes(),
+                request.vaccinationComplete(),
+                request.dewormingComplete(),
+                request.hasBittenBefore(),
+                request.requiresMuzzle(),
+                request.sterilized());
+        if (changed.isEmpty()) {
+            return toDetail(pet);
+        }
+
+        pets.flush();
+        audit.record(AuditAction.UPDATED, ENTITY, pet.getId(), Map.of("changedFields", List.copyOf(changed)));
+        return toDetail(pet);
+    }
+
+    @Override
+    @Transactional
+    public PetDetailResponse deactivate(Long id, String version) {
+        return changeActivation(id, version, false);
+    }
+
+    @Override
+    @Transactional
+    public PetDetailResponse reactivate(Long id, String version) {
+        return changeActivation(id, version, true);
+    }
+
+    private PetDetailResponse changeActivation(Long id, String version, boolean activate) {
+        var expected = VersionParam.parse(version);
+        var pet = pets.findByIdForUpdate(id).orElseThrow(() -> new NotFoundException(PetError.PET_NOT_FOUND));
+        if (pet.isActive() == activate) {
+            return toDetail(pet);
+        }
+
+        pet.verifyVersion(expected);
+        if (activate) {
+            pet.reactivate();
+        } else {
+            pet.deactivate();
+        }
+        pets.flush();
+        audit.record(activate ? AuditAction.REACTIVATED : AuditAction.DEACTIVATED, ENTITY, pet.getId(), Map.of());
+        return toDetail(pet);
+    }
+
+    private PetSnapshot createOne(long clientId, NewPetCommand command) {
+        var specie = requireActive(species, command.specieId());
+        var breed = requireOptionalActive(breeds, command.breedId());
+        if (breed != null && !breed.getSpecies().getId().equals(command.specieId())) {
+            throw new BusinessRuleException(PetError.BREED_SPECIES_MISMATCH);
+        }
+        var sex = requireOptionalActive(sexes, command.sexId());
+        var size = requireOptionalActive(sizes, command.sizeId());
+        var coatType = requireOptionalActive(coatTypes, command.coatTypeId());
+        var ageUnit = requireOptionalActive(ageUnits, command.ageUnitId());
+
+        var pet = pets.save(Pet.registerForClient(
+                clientId,
+                command.name(),
+                specie,
+                breed,
+                sex,
+                size,
+                coatType,
+                command.birthDate(),
+                command.ageValue(),
+                ageUnit,
+                command.weightKg(),
+                command.color(),
+                command.vaccinationComplete(),
+                command.dewormingComplete(),
+                command.hasBittenBefore(),
+                command.requiresMuzzle(),
+                command.sterilized(),
+                command.allergies(),
+                command.preexistingConditions(),
+                command.notes()));
+        pets.flush();
+
+        audit.record(
+                AuditAction.CREATED,
+                ENTITY,
+                pet.getId(),
+                Map.of("clientId", clientId, "name", pet.getName(), "specieId", pet.getSpecieId()));
+
+        return toSnapshot(pet);
+    }
+
+    private Pet requirePet(Long id) {
+        return pets.findById(id).orElseThrow(() -> new NotFoundException(PetError.PET_NOT_FOUND));
+    }
+
+    private PetDetailResponse toDetail(Pet pet) {
+        return PetDetailResponse.from(pet, requireOwner(pet.getClientId()));
+    }
+
+    private ClientContact requireOwner(Long clientId) {
+        var owners = clientApi.findContactsByIds(List.of(clientId));
+        return Objects.requireNonNull(owners.get(clientId), "owner of client " + clientId);
+    }
+
+    private Species resolveSpecies(Pet pet, Long requestedId) {
+        if (pet.getSpecieId().equals(requestedId)) {
+            return pet.getSpecies();
+        }
+        return requireActive(species, requestedId);
+    }
+
+    private static <T> @Nullable T resolveOptionalCatalog(
+            JpaRepository<T, Long> repository,
+            @Nullable Long requestedId,
+            @Nullable Long currentId,
+            @Nullable T current) {
+        if (requestedId == null) {
+            return null;
+        }
+        if (requestedId.equals(currentId)) {
+            return current;
+        }
+        return requireActive(repository, requestedId);
+    }
+
+    private static <T> T requireActive(JpaRepository<T, Long> repository, Long id) {
+        return repository
+                .findById(id)
+                .filter(PetServiceImpl::isActiveCatalog)
+                .orElseThrow(() -> new BusinessRuleException(PetError.CATALOG_ENTRY_NOT_FOUND));
+    }
+
+    private static <T> @Nullable T requireOptionalActive(JpaRepository<T, Long> repository, @Nullable Long id) {
+        if (id == null) {
+            return null;
+        }
+        return requireActive(repository, id);
+    }
+
+    private static boolean isActiveCatalog(Object entity) {
+        return switch (entity) {
+            case Species s -> s.isActive();
+            case Breed b -> b.isActive();
+            case Sex s -> s.isActive();
+            case PetSize s -> s.isActive();
+            case CoatType c -> c.isActive();
+            case AgeUnit a -> a.isActive();
+            default -> true;
+        };
+    }
+
+    private static PetSnapshot toSnapshot(Pet pet) {
+        return new PetSnapshot(
+                pet.getId(), pet.getClientId(), pet.getName(), pet.getSpecieId(), pet.getBreedId(), pet.isActive());
+    }
+}

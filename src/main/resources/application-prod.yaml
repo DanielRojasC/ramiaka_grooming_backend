@@ -1,0 +1,22 @@
+# Production: structured ECS logs for aggregation; richer pool behind a TLS proxy.
+server:
+  request:
+    header:
+      forwarded:
+        strategy: native
+
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 20
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
