@@ -35,6 +35,11 @@ public final class PetSpecifications {
         return spec;
     }
 
+    /** Case-insensitive "contains" over pet name only (for admission listing search). */
+    public static Specification<Pet> nameContains(String term) {
+        return (root, query, cb) -> contains(cb, root.get("name"), LikePatterns.contains(term));
+    }
+
     /** Case-insensitive "contains" over pet name, species name and breed name, or owner among {@code ownerIds}. */
     static Specification<Pet> matching(String term, Collection<Long> ownerIds) {
         return (root, query, cb) -> {

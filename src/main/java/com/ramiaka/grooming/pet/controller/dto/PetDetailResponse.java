@@ -2,6 +2,13 @@ package com.ramiaka.grooming.pet.controller.dto;
 
 import com.ramiaka.grooming.client.ClientContact;
 import com.ramiaka.grooming.pet.model.pet.Pet;
+import com.ramiaka.grooming.pet.model.pet.enums.BathReaction;
+import com.ramiaka.grooming.pet.model.pet.enums.DogSocialization;
+import com.ramiaka.grooming.pet.model.pet.enums.DryerNoiseReaction;
+import com.ramiaka.grooming.pet.model.pet.enums.ManipulationTolerance;
+import com.ramiaka.grooming.pet.model.pet.enums.ToolsReaction;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import org.jspecify.annotations.Nullable;
 
 /** Full editable view of a pet; {@code version} is the opaque concurrency token (API contract §6). */
@@ -15,6 +22,10 @@ public record PetDetailResponse(
         @Nullable Long sexId,
         @Nullable Long sizeId,
         @Nullable Long coatTypeId,
+        @Nullable LocalDate birthDate,
+        @Nullable BigDecimal ageValue,
+        @Nullable Long ageUnitId,
+        @Nullable BigDecimal weightKg,
         @Nullable String color,
         @Nullable String notes,
         boolean vaccinationComplete,
@@ -22,6 +33,38 @@ public record PetDetailResponse(
         boolean hasBittenBefore,
         boolean requiresMuzzle,
         @Nullable Boolean sterilized,
+        @Nullable String allergies,
+        @Nullable String preexistingConditions,
+        @Nullable String currentMedications,
+        @Nullable String profilePhotoUrl,
+        @Nullable ManipulationTolerance manipulationPaws,
+        @Nullable ManipulationTolerance manipulationEars,
+        @Nullable ManipulationTolerance manipulationMuzzle,
+        @Nullable ManipulationTolerance manipulationTail,
+        @Nullable ManipulationTolerance manipulationBelly,
+        @Nullable ManipulationTolerance manipulationBack,
+        @Nullable String manipulationNotes,
+        @Nullable BathReaction bathReaction,
+        @Nullable DryerNoiseReaction dryerNoiseReaction,
+        @Nullable ToolsReaction toolsReaction,
+        @Nullable String groomingBehaviorNotes,
+        boolean growls,
+        boolean showsTeeth,
+        boolean bites,
+        boolean airSnaps,
+        boolean guardsBodyArea,
+        boolean fearBasedDefense,
+        @Nullable String aggressionNotes,
+        boolean isPuppy,
+        boolean isSenior,
+        boolean isBrachycephalic,
+        boolean hasEpilepsy,
+        boolean hasHeartCondition,
+        boolean dogAggressive,
+        boolean separationAnxiety,
+        @Nullable String specialConditionsNotes,
+        @Nullable DogSocialization dogSocialization,
+        @Nullable String socializationNotes,
         boolean active,
         String version) {
 
@@ -36,6 +79,10 @@ public record PetDetailResponse(
                 pet.getSexId(),
                 pet.getSizeId(),
                 pet.getCoatTypeId(),
+                pet.getBirthDate(),
+                pet.getAgeValue(),
+                pet.getAgeUnitId(),
+                pet.getWeightKg(),
                 pet.getColor(),
                 pet.getNotes(),
                 pet.isVaccinationComplete(),
@@ -43,6 +90,38 @@ public record PetDetailResponse(
                 pet.isHasBittenBefore(),
                 pet.isRequiresMuzzle(),
                 pet.getSterilized(),
+                pet.getAllergies(),
+                pet.getPreexistingConditions(),
+                pet.getCurrentMedications(),
+                pet.getProfilePhotoUrl(),
+                pet.getManipulationPaws(),
+                pet.getManipulationEars(),
+                pet.getManipulationMuzzle(),
+                pet.getManipulationTail(),
+                pet.getManipulationBelly(),
+                pet.getManipulationBack(),
+                pet.getManipulationNotes(),
+                pet.getBathReaction(),
+                pet.getDryerNoiseReaction(),
+                pet.getToolsReaction(),
+                pet.getGroomingBehaviorNotes(),
+                pet.isGrowls(),
+                pet.isShowsTeeth(),
+                pet.isBites(),
+                pet.isAirSnaps(),
+                pet.isGuardsBodyArea(),
+                pet.isFearBasedDefense(),
+                pet.getAggressionNotes(),
+                pet.isPuppy(),
+                pet.isSenior(),
+                pet.isBrachycephalic(),
+                pet.isHasEpilepsy(),
+                pet.isHasHeartCondition(),
+                pet.isDogAggressive(),
+                pet.isSeparationAnxiety(),
+                pet.getSpecialConditionsNotes(),
+                pet.getDogSocialization(),
+                pet.getSocializationNotes(),
                 pet.isActive(),
                 pet.versionToken());
     }

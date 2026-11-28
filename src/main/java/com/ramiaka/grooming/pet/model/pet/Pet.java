@@ -6,9 +6,16 @@ import com.ramiaka.grooming.catalog.model.coattype.CoatType;
 import com.ramiaka.grooming.catalog.model.petsize.PetSize;
 import com.ramiaka.grooming.catalog.model.sex.Sex;
 import com.ramiaka.grooming.catalog.model.species.Species;
+import com.ramiaka.grooming.pet.model.pet.enums.BathReaction;
+import com.ramiaka.grooming.pet.model.pet.enums.DogSocialization;
+import com.ramiaka.grooming.pet.model.pet.enums.DryerNoiseReaction;
+import com.ramiaka.grooming.pet.model.pet.enums.ManipulationTolerance;
+import com.ramiaka.grooming.pet.model.pet.enums.ToolsReaction;
 import com.ramiaka.grooming.shared.persistence.entity.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -90,11 +97,108 @@ public class Pet extends BaseEntity {
     @Column(name = "preexisting_conditions", columnDefinition = "text")
     private @Nullable String preexistingConditions;
 
+    @Column(name = "current_medications", columnDefinition = "text")
+    private @Nullable String currentMedications;
+
     @Column(name = "has_bitten_before", nullable = false)
     private boolean hasBittenBefore;
 
     @Column(name = "requires_muzzle", nullable = false)
     private boolean requiresMuzzle;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "manipulation_paws", length = 20)
+    private @Nullable ManipulationTolerance manipulationPaws;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "manipulation_ears", length = 20)
+    private @Nullable ManipulationTolerance manipulationEars;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "manipulation_muzzle", length = 20)
+    private @Nullable ManipulationTolerance manipulationMuzzle;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "manipulation_tail", length = 20)
+    private @Nullable ManipulationTolerance manipulationTail;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "manipulation_belly", length = 20)
+    private @Nullable ManipulationTolerance manipulationBelly;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "manipulation_back", length = 20)
+    private @Nullable ManipulationTolerance manipulationBack;
+
+    @Column(name = "manipulation_notes", columnDefinition = "text")
+    private @Nullable String manipulationNotes;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "bath_reaction", length = 20)
+    private @Nullable BathReaction bathReaction;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "dryer_noise_reaction", length = 20)
+    private @Nullable DryerNoiseReaction dryerNoiseReaction;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tools_reaction", length = 20)
+    private @Nullable ToolsReaction toolsReaction;
+
+    @Column(name = "grooming_behavior_notes", columnDefinition = "text")
+    private @Nullable String groomingBehaviorNotes;
+
+    @Column(nullable = false)
+    private boolean growls;
+
+    @Column(name = "shows_teeth", nullable = false)
+    private boolean showsTeeth;
+
+    @Column(nullable = false)
+    private boolean bites;
+
+    @Column(name = "air_snaps", nullable = false)
+    private boolean airSnaps;
+
+    @Column(name = "guards_body_area", nullable = false)
+    private boolean guardsBodyArea;
+
+    @Column(name = "fear_based_defense", nullable = false)
+    private boolean fearBasedDefense;
+
+    @Column(name = "aggression_notes", columnDefinition = "text")
+    private @Nullable String aggressionNotes;
+
+    @Column(name = "is_puppy", nullable = false)
+    private boolean isPuppy;
+
+    @Column(name = "is_senior", nullable = false)
+    private boolean isSenior;
+
+    @Column(name = "is_brachycephalic", nullable = false)
+    private boolean isBrachycephalic;
+
+    @Column(name = "has_epilepsy", nullable = false)
+    private boolean hasEpilepsy;
+
+    @Column(name = "has_heart_condition", nullable = false)
+    private boolean hasHeartCondition;
+
+    @Column(name = "dog_aggressive", nullable = false)
+    private boolean dogAggressive;
+
+    @Column(name = "separation_anxiety", nullable = false)
+    private boolean separationAnxiety;
+
+    @Column(name = "special_conditions_notes", columnDefinition = "text")
+    private @Nullable String specialConditionsNotes;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "dog_socialization", length = 20)
+    private @Nullable DogSocialization dogSocialization;
+
+    @Column(name = "socialization_notes", columnDefinition = "text")
+    private @Nullable String socializationNotes;
 
     protected Pet() {
         this.clientId = 0L;
@@ -105,181 +209,50 @@ public class Pet extends BaseEntity {
         this.dewormingComplete = false;
         this.hasBittenBefore = false;
         this.requiresMuzzle = false;
+        this.growls = false;
+        this.showsTeeth = false;
+        this.bites = false;
+        this.airSnaps = false;
+        this.guardsBodyArea = false;
+        this.fearBasedDefense = false;
+        this.isPuppy = false;
+        this.isSenior = false;
+        this.isBrachycephalic = false;
+        this.hasEpilepsy = false;
+        this.hasHeartCondition = false;
+        this.dogAggressive = false;
+        this.separationAnxiety = false;
     }
 
-    private Pet(
-            Long clientId,
-            String name,
-            Species species,
-            @Nullable Breed breed,
-            @Nullable Sex sex,
-            @Nullable PetSize size,
-            @Nullable CoatType coatType,
-            @Nullable LocalDate birthDate,
-            @Nullable BigDecimal ageValue,
-            @Nullable AgeUnit ageUnit,
-            @Nullable BigDecimal weightKg,
-            @Nullable String color,
-            boolean vaccinationComplete,
-            boolean dewormingComplete,
-            boolean hasBittenBefore,
-            boolean requiresMuzzle,
-            @Nullable Boolean sterilized,
-            @Nullable String allergies,
-            @Nullable String preexistingConditions,
-            @Nullable String notes) {
+    private Pet(Long clientId, Species species, Editable editable) {
         this.clientId = Objects.requireNonNull(clientId, "clientId");
-        this.name = requireName(name);
         this.species = Objects.requireNonNull(species, "species");
-        this.breed = breed;
-        this.sex = sex;
-        this.size = size;
-        this.coatType = coatType;
-        this.birthDate = birthDate;
-        requireAgePair(ageValue, ageUnit);
-        this.ageValue = ageValue;
-        this.ageUnit = ageUnit;
-        this.weightKg = weightKg;
-        this.color = blankToNull(color, 80);
-        this.vaccinationComplete = vaccinationComplete;
-        this.dewormingComplete = dewormingComplete;
-        this.hasBittenBefore = hasBittenBefore;
-        this.requiresMuzzle = requiresMuzzle;
-        this.sterilized = sterilized;
-        this.allergies = blankToNull(allergies, Integer.MAX_VALUE);
-        this.preexistingConditions = blankToNull(preexistingConditions, Integer.MAX_VALUE);
-        this.notes = blankToNull(notes, Integer.MAX_VALUE);
         this.active = true;
+        this.profilePhotoUrl = null;
+        applyEditable(editable);
     }
 
-    public static Pet registerForClient(
-            Long clientId,
-            String name,
-            Species species,
-            @Nullable Breed breed,
-            @Nullable Sex sex,
-            @Nullable PetSize size,
-            @Nullable CoatType coatType,
-            @Nullable LocalDate birthDate,
-            @Nullable BigDecimal ageValue,
-            @Nullable AgeUnit ageUnit,
-            @Nullable BigDecimal weightKg,
-            @Nullable String color,
-            boolean vaccinationComplete,
-            boolean dewormingComplete,
-            boolean hasBittenBefore,
-            boolean requiresMuzzle,
-            @Nullable Boolean sterilized,
-            @Nullable String allergies,
-            @Nullable String preexistingConditions,
-            @Nullable String notes) {
-        return new Pet(
-                clientId,
-                name,
-                species,
-                breed,
-                sex,
-                size,
-                coatType,
-                birthDate,
-                ageValue,
-                ageUnit,
-                weightKg,
-                color,
-                vaccinationComplete,
-                dewormingComplete,
-                hasBittenBefore,
-                requiresMuzzle,
-                sterilized,
-                allergies,
-                preexistingConditions,
-                notes);
+    public static Pet registerForClient(Long clientId, Species species, Editable editable) {
+        return new Pet(clientId, species, editable);
     }
 
     /**
-     * Replaces every editable field (optional {@code null}/blank values clear the stored one). {@code clientId} and
-     * {@code active} are untouched. Fields outside the edit contract (birthDate, weight, allergies, …) are preserved.
+     * Replaces every editable field (optional {@code null}/blank values clear the stored one). {@code clientId},
+     * {@code active} and {@code profilePhotoUrl} are untouched.
      *
      * @return the names of the fields whose value actually changed (empty when nothing changed)
      */
-    public Set<String> update(
-            String name,
-            Species species,
-            @Nullable Breed breed,
-            @Nullable Sex sex,
-            @Nullable PetSize size,
-            @Nullable CoatType coatType,
-            @Nullable String color,
-            @Nullable String notes,
-            boolean vaccinationComplete,
-            boolean dewormingComplete,
-            boolean hasBittenBefore,
-            boolean requiresMuzzle,
-            @Nullable Boolean sterilized) {
+    public Set<String> update(Species species, Editable editable) {
         Objects.requireNonNull(species, "species");
-        var newName = requireName(name);
-        var newColor = blankToNull(color, 80);
-        var newNotes = blankToNull(notes, Integer.MAX_VALUE);
-
-        var changed = new LinkedHashSet<String>();
-        if (!this.name.equals(newName)) {
-            changed.add("name");
-        }
-        if (!getSpecieId().equals(species.getId())) {
-            changed.add("specieId");
-        }
-        if (!Objects.equals(getBreedId(), breed == null ? null : breed.getId())) {
-            changed.add("breedId");
-        }
-        if (!Objects.equals(getSexId(), sex == null ? null : sex.getId())) {
-            changed.add("sexId");
-        }
-        if (!Objects.equals(getSizeId(), size == null ? null : size.getId())) {
-            changed.add("sizeId");
-        }
-        if (!Objects.equals(getCoatTypeId(), coatType == null ? null : coatType.getId())) {
-            changed.add("coatTypeId");
-        }
-        if (!Objects.equals(this.color, newColor)) {
-            changed.add("color");
-        }
-        if (!Objects.equals(this.notes, newNotes)) {
-            changed.add("notes");
-        }
-        if (this.vaccinationComplete != vaccinationComplete) {
-            changed.add("vaccinationComplete");
-        }
-        if (this.dewormingComplete != dewormingComplete) {
-            changed.add("dewormingComplete");
-        }
-        if (this.hasBittenBefore != hasBittenBefore) {
-            changed.add("hasBittenBefore");
-        }
-        if (this.requiresMuzzle != requiresMuzzle) {
-            changed.add("requiresMuzzle");
-        }
-        if (!Objects.equals(this.sterilized, sterilized)) {
-            changed.add("sterilized");
-        }
+        Objects.requireNonNull(editable, "editable");
+        var changed = diff(species, editable);
         if (changed.isEmpty()) {
             return changed;
         }
-
-        this.name = newName;
         if (changed.contains("specieId")) {
             this.species = species;
         }
-        this.breed = breed;
-        this.sex = sex;
-        this.size = size;
-        this.coatType = coatType;
-        this.color = newColor;
-        this.notes = newNotes;
-        this.vaccinationComplete = vaccinationComplete;
-        this.dewormingComplete = dewormingComplete;
-        this.hasBittenBefore = hasBittenBefore;
-        this.requiresMuzzle = requiresMuzzle;
-        this.sterilized = sterilized;
+        applyEditable(editable);
         return changed;
     }
 
@@ -361,6 +334,10 @@ public class Pet extends BaseEntity {
         return ageUnit;
     }
 
+    public @Nullable Long getAgeUnitId() {
+        return ageUnit == null ? null : ageUnit.getId();
+    }
+
     public @Nullable BigDecimal getWeightKg() {
         return weightKg;
     }
@@ -385,6 +362,10 @@ public class Pet extends BaseEntity {
         return dewormingComplete;
     }
 
+    public @Nullable String getProfilePhotoUrl() {
+        return profilePhotoUrl;
+    }
+
     public boolean isHasBittenBefore() {
         return hasBittenBefore;
     }
@@ -403,6 +384,335 @@ public class Pet extends BaseEntity {
 
     public @Nullable String getPreexistingConditions() {
         return preexistingConditions;
+    }
+
+    public @Nullable String getCurrentMedications() {
+        return currentMedications;
+    }
+
+    public @Nullable ManipulationTolerance getManipulationPaws() {
+        return manipulationPaws;
+    }
+
+    public @Nullable ManipulationTolerance getManipulationEars() {
+        return manipulationEars;
+    }
+
+    public @Nullable ManipulationTolerance getManipulationMuzzle() {
+        return manipulationMuzzle;
+    }
+
+    public @Nullable ManipulationTolerance getManipulationTail() {
+        return manipulationTail;
+    }
+
+    public @Nullable ManipulationTolerance getManipulationBelly() {
+        return manipulationBelly;
+    }
+
+    public @Nullable ManipulationTolerance getManipulationBack() {
+        return manipulationBack;
+    }
+
+    public @Nullable String getManipulationNotes() {
+        return manipulationNotes;
+    }
+
+    public @Nullable BathReaction getBathReaction() {
+        return bathReaction;
+    }
+
+    public @Nullable DryerNoiseReaction getDryerNoiseReaction() {
+        return dryerNoiseReaction;
+    }
+
+    public @Nullable ToolsReaction getToolsReaction() {
+        return toolsReaction;
+    }
+
+    public @Nullable String getGroomingBehaviorNotes() {
+        return groomingBehaviorNotes;
+    }
+
+    public boolean isGrowls() {
+        return growls;
+    }
+
+    public boolean isShowsTeeth() {
+        return showsTeeth;
+    }
+
+    public boolean isBites() {
+        return bites;
+    }
+
+    public boolean isAirSnaps() {
+        return airSnaps;
+    }
+
+    public boolean isGuardsBodyArea() {
+        return guardsBodyArea;
+    }
+
+    public boolean isFearBasedDefense() {
+        return fearBasedDefense;
+    }
+
+    public @Nullable String getAggressionNotes() {
+        return aggressionNotes;
+    }
+
+    public boolean isPuppy() {
+        return isPuppy;
+    }
+
+    public boolean isSenior() {
+        return isSenior;
+    }
+
+    public boolean isBrachycephalic() {
+        return isBrachycephalic;
+    }
+
+    public boolean isHasEpilepsy() {
+        return hasEpilepsy;
+    }
+
+    public boolean isHasHeartCondition() {
+        return hasHeartCondition;
+    }
+
+    public boolean isDogAggressive() {
+        return dogAggressive;
+    }
+
+    public boolean isSeparationAnxiety() {
+        return separationAnxiety;
+    }
+
+    public @Nullable String getSpecialConditionsNotes() {
+        return specialConditionsNotes;
+    }
+
+    public @Nullable DogSocialization getDogSocialization() {
+        return dogSocialization;
+    }
+
+    public @Nullable String getSocializationNotes() {
+        return socializationNotes;
+    }
+
+    private Set<String> diff(Species newSpecies, Editable editable) {
+        var normalized = editable.normalized();
+        var changed = new LinkedHashSet<String>();
+        if (!this.name.equals(normalized.name())) {
+            changed.add("name");
+        }
+        if (!getSpecieId().equals(newSpecies.getId())) {
+            changed.add("specieId");
+        }
+        if (!Objects.equals(getBreedId(), idOf(normalized.breed()))) {
+            changed.add("breedId");
+        }
+        if (!Objects.equals(getSexId(), idOf(normalized.sex()))) {
+            changed.add("sexId");
+        }
+        if (!Objects.equals(getSizeId(), idOf(normalized.size()))) {
+            changed.add("sizeId");
+        }
+        if (!Objects.equals(getCoatTypeId(), idOf(normalized.coatType()))) {
+            changed.add("coatTypeId");
+        }
+        if (!Objects.equals(this.birthDate, normalized.birthDate())) {
+            changed.add("birthDate");
+        }
+        if (!Objects.equals(this.ageValue, normalized.ageValue())) {
+            changed.add("ageValue");
+        }
+        if (!Objects.equals(getAgeUnitId(), idOf(normalized.ageUnit()))) {
+            changed.add("ageUnitId");
+        }
+        if (!Objects.equals(this.weightKg, normalized.weightKg())) {
+            changed.add("weightKg");
+        }
+        if (!Objects.equals(this.color, normalized.color())) {
+            changed.add("color");
+        }
+        if (!Objects.equals(this.notes, normalized.notes())) {
+            changed.add("notes");
+        }
+        if (this.vaccinationComplete != normalized.vaccinationComplete()) {
+            changed.add("vaccinationComplete");
+        }
+        if (this.dewormingComplete != normalized.dewormingComplete()) {
+            changed.add("dewormingComplete");
+        }
+        if (this.hasBittenBefore != normalized.hasBittenBefore()) {
+            changed.add("hasBittenBefore");
+        }
+        if (this.requiresMuzzle != normalized.requiresMuzzle()) {
+            changed.add("requiresMuzzle");
+        }
+        if (!Objects.equals(this.sterilized, normalized.sterilized())) {
+            changed.add("sterilized");
+        }
+        if (!Objects.equals(this.allergies, normalized.allergies())) {
+            changed.add("allergies");
+        }
+        if (!Objects.equals(this.preexistingConditions, normalized.preexistingConditions())) {
+            changed.add("preexistingConditions");
+        }
+        if (!Objects.equals(this.currentMedications, normalized.currentMedications())) {
+            changed.add("currentMedications");
+        }
+        if (!Objects.equals(this.manipulationPaws, normalized.manipulationPaws())) {
+            changed.add("manipulationPaws");
+        }
+        if (!Objects.equals(this.manipulationEars, normalized.manipulationEars())) {
+            changed.add("manipulationEars");
+        }
+        if (!Objects.equals(this.manipulationMuzzle, normalized.manipulationMuzzle())) {
+            changed.add("manipulationMuzzle");
+        }
+        if (!Objects.equals(this.manipulationTail, normalized.manipulationTail())) {
+            changed.add("manipulationTail");
+        }
+        if (!Objects.equals(this.manipulationBelly, normalized.manipulationBelly())) {
+            changed.add("manipulationBelly");
+        }
+        if (!Objects.equals(this.manipulationBack, normalized.manipulationBack())) {
+            changed.add("manipulationBack");
+        }
+        if (!Objects.equals(this.manipulationNotes, normalized.manipulationNotes())) {
+            changed.add("manipulationNotes");
+        }
+        if (!Objects.equals(this.bathReaction, normalized.bathReaction())) {
+            changed.add("bathReaction");
+        }
+        if (!Objects.equals(this.dryerNoiseReaction, normalized.dryerNoiseReaction())) {
+            changed.add("dryerNoiseReaction");
+        }
+        if (!Objects.equals(this.toolsReaction, normalized.toolsReaction())) {
+            changed.add("toolsReaction");
+        }
+        if (!Objects.equals(this.groomingBehaviorNotes, normalized.groomingBehaviorNotes())) {
+            changed.add("groomingBehaviorNotes");
+        }
+        if (this.growls != normalized.growls()) {
+            changed.add("growls");
+        }
+        if (this.showsTeeth != normalized.showsTeeth()) {
+            changed.add("showsTeeth");
+        }
+        if (this.bites != normalized.bites()) {
+            changed.add("bites");
+        }
+        if (this.airSnaps != normalized.airSnaps()) {
+            changed.add("airSnaps");
+        }
+        if (this.guardsBodyArea != normalized.guardsBodyArea()) {
+            changed.add("guardsBodyArea");
+        }
+        if (this.fearBasedDefense != normalized.fearBasedDefense()) {
+            changed.add("fearBasedDefense");
+        }
+        if (!Objects.equals(this.aggressionNotes, normalized.aggressionNotes())) {
+            changed.add("aggressionNotes");
+        }
+        if (this.isPuppy != normalized.isPuppy()) {
+            changed.add("isPuppy");
+        }
+        if (this.isSenior != normalized.isSenior()) {
+            changed.add("isSenior");
+        }
+        if (this.isBrachycephalic != normalized.isBrachycephalic()) {
+            changed.add("isBrachycephalic");
+        }
+        if (this.hasEpilepsy != normalized.hasEpilepsy()) {
+            changed.add("hasEpilepsy");
+        }
+        if (this.hasHeartCondition != normalized.hasHeartCondition()) {
+            changed.add("hasHeartCondition");
+        }
+        if (this.dogAggressive != normalized.dogAggressive()) {
+            changed.add("dogAggressive");
+        }
+        if (this.separationAnxiety != normalized.separationAnxiety()) {
+            changed.add("separationAnxiety");
+        }
+        if (!Objects.equals(this.specialConditionsNotes, normalized.specialConditionsNotes())) {
+            changed.add("specialConditionsNotes");
+        }
+        if (!Objects.equals(this.dogSocialization, normalized.dogSocialization())) {
+            changed.add("dogSocialization");
+        }
+        if (!Objects.equals(this.socializationNotes, normalized.socializationNotes())) {
+            changed.add("socializationNotes");
+        }
+        return changed;
+    }
+
+    private void applyEditable(Editable editable) {
+        var normalized = editable.normalized();
+        this.name = normalized.name();
+        this.breed = normalized.breed();
+        this.sex = normalized.sex();
+        this.size = normalized.size();
+        this.coatType = normalized.coatType();
+        this.birthDate = normalized.birthDate();
+        this.ageValue = normalized.ageValue();
+        this.ageUnit = normalized.ageUnit();
+        this.weightKg = normalized.weightKg();
+        this.color = normalized.color();
+        this.notes = normalized.notes();
+        this.vaccinationComplete = normalized.vaccinationComplete();
+        this.dewormingComplete = normalized.dewormingComplete();
+        this.hasBittenBefore = normalized.hasBittenBefore();
+        this.requiresMuzzle = normalized.requiresMuzzle();
+        this.sterilized = normalized.sterilized();
+        this.allergies = normalized.allergies();
+        this.preexistingConditions = normalized.preexistingConditions();
+        this.currentMedications = normalized.currentMedications();
+        this.manipulationPaws = normalized.manipulationPaws();
+        this.manipulationEars = normalized.manipulationEars();
+        this.manipulationMuzzle = normalized.manipulationMuzzle();
+        this.manipulationTail = normalized.manipulationTail();
+        this.manipulationBelly = normalized.manipulationBelly();
+        this.manipulationBack = normalized.manipulationBack();
+        this.manipulationNotes = normalized.manipulationNotes();
+        this.bathReaction = normalized.bathReaction();
+        this.dryerNoiseReaction = normalized.dryerNoiseReaction();
+        this.toolsReaction = normalized.toolsReaction();
+        this.groomingBehaviorNotes = normalized.groomingBehaviorNotes();
+        this.growls = normalized.growls();
+        this.showsTeeth = normalized.showsTeeth();
+        this.bites = normalized.bites();
+        this.airSnaps = normalized.airSnaps();
+        this.guardsBodyArea = normalized.guardsBodyArea();
+        this.fearBasedDefense = normalized.fearBasedDefense();
+        this.aggressionNotes = normalized.aggressionNotes();
+        this.isPuppy = normalized.isPuppy();
+        this.isSenior = normalized.isSenior();
+        this.isBrachycephalic = normalized.isBrachycephalic();
+        this.hasEpilepsy = normalized.hasEpilepsy();
+        this.hasHeartCondition = normalized.hasHeartCondition();
+        this.dogAggressive = normalized.dogAggressive();
+        this.separationAnxiety = normalized.separationAnxiety();
+        this.specialConditionsNotes = normalized.specialConditionsNotes();
+        this.dogSocialization = normalized.dogSocialization();
+        this.socializationNotes = normalized.socializationNotes();
+    }
+
+    private static @Nullable Long idOf(@Nullable Object catalog) {
+        return switch (catalog) {
+            case Breed b -> b.getId();
+            case Sex s -> s.getId();
+            case PetSize s -> s.getId();
+            case CoatType c -> c.getId();
+            case AgeUnit a -> a.getId();
+            case null -> null;
+            default -> throw new IllegalArgumentException("unsupported catalog type");
+        };
     }
 
     private static String requireName(String name) {
@@ -430,5 +740,108 @@ public class Pet extends BaseEntity {
             throw new IllegalArgumentException("value must be at most " + max + " characters");
         }
         return stripped;
+    }
+
+    /** Editable pet profile (everything except {@code clientId}, {@code active}, {@code profilePhotoUrl}). */
+    public record Editable(
+            String name,
+            @Nullable Breed breed,
+            @Nullable Sex sex,
+            @Nullable PetSize size,
+            @Nullable CoatType coatType,
+            @Nullable LocalDate birthDate,
+            @Nullable BigDecimal ageValue,
+            @Nullable AgeUnit ageUnit,
+            @Nullable BigDecimal weightKg,
+            @Nullable String color,
+            boolean vaccinationComplete,
+            boolean dewormingComplete,
+            boolean hasBittenBefore,
+            boolean requiresMuzzle,
+            @Nullable Boolean sterilized,
+            @Nullable String allergies,
+            @Nullable String preexistingConditions,
+            @Nullable String currentMedications,
+            @Nullable ManipulationTolerance manipulationPaws,
+            @Nullable ManipulationTolerance manipulationEars,
+            @Nullable ManipulationTolerance manipulationMuzzle,
+            @Nullable ManipulationTolerance manipulationTail,
+            @Nullable ManipulationTolerance manipulationBelly,
+            @Nullable ManipulationTolerance manipulationBack,
+            @Nullable String manipulationNotes,
+            @Nullable BathReaction bathReaction,
+            @Nullable DryerNoiseReaction dryerNoiseReaction,
+            @Nullable ToolsReaction toolsReaction,
+            @Nullable String groomingBehaviorNotes,
+            boolean growls,
+            boolean showsTeeth,
+            boolean bites,
+            boolean airSnaps,
+            boolean guardsBodyArea,
+            boolean fearBasedDefense,
+            @Nullable String aggressionNotes,
+            boolean isPuppy,
+            boolean isSenior,
+            boolean isBrachycephalic,
+            boolean hasEpilepsy,
+            boolean hasHeartCondition,
+            boolean dogAggressive,
+            boolean separationAnxiety,
+            @Nullable String specialConditionsNotes,
+            @Nullable DogSocialization dogSocialization,
+            @Nullable String socializationNotes,
+            @Nullable String notes) {
+
+        Editable normalized() {
+            requireAgePair(ageValue, ageUnit);
+            return new Editable(
+                    requireName(name),
+                    breed,
+                    sex,
+                    size,
+                    coatType,
+                    birthDate,
+                    ageValue,
+                    ageUnit,
+                    weightKg,
+                    blankToNull(color, 80),
+                    vaccinationComplete,
+                    dewormingComplete,
+                    hasBittenBefore,
+                    requiresMuzzle,
+                    sterilized,
+                    blankToNull(allergies, Integer.MAX_VALUE),
+                    blankToNull(preexistingConditions, Integer.MAX_VALUE),
+                    blankToNull(currentMedications, Integer.MAX_VALUE),
+                    manipulationPaws,
+                    manipulationEars,
+                    manipulationMuzzle,
+                    manipulationTail,
+                    manipulationBelly,
+                    manipulationBack,
+                    blankToNull(manipulationNotes, Integer.MAX_VALUE),
+                    bathReaction,
+                    dryerNoiseReaction,
+                    toolsReaction,
+                    blankToNull(groomingBehaviorNotes, Integer.MAX_VALUE),
+                    growls,
+                    showsTeeth,
+                    bites,
+                    airSnaps,
+                    guardsBodyArea,
+                    fearBasedDefense,
+                    blankToNull(aggressionNotes, Integer.MAX_VALUE),
+                    isPuppy,
+                    isSenior,
+                    isBrachycephalic,
+                    hasEpilepsy,
+                    hasHeartCondition,
+                    dogAggressive,
+                    separationAnxiety,
+                    blankToNull(specialConditionsNotes, Integer.MAX_VALUE),
+                    dogSocialization,
+                    blankToNull(socializationNotes, Integer.MAX_VALUE),
+                    blankToNull(notes, Integer.MAX_VALUE));
+        }
     }
 }

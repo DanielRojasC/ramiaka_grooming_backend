@@ -80,6 +80,8 @@ springdoc:
 ramiaka:
   business:
     zone: America/Bogota
+  uploads:
+    base-dir: ${UPLOADS_DIR:./uploads}
   security:
     jwt-secret: ${JWT_SECRET}
     access-token-ttl: 15m

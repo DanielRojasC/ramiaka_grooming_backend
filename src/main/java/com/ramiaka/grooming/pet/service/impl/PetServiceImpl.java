@@ -33,6 +33,7 @@ import com.ramiaka.grooming.shared.web.PageRequests;
 import com.ramiaka.grooming.shared.web.SearchTerm;
 import com.ramiaka.grooming.shared.web.VersionParam;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -95,6 +96,34 @@ public class PetServiceImpl implements PetService {
     }
 
     @Override
+    public PetSnapshot requireActive(long petId) {
+        var pet = pets.findById(petId).orElseThrow(() -> new NotFoundException(PetError.PET_NOT_FOUND));
+        if (!pet.isActive()) {
+            throw new BusinessRuleException(PetError.PET_INACTIVE);
+        }
+        return toSnapshot(pet);
+    }
+
+    @Override
+    public Map<Long, PetSnapshot> findSnapshotsByIds(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        var result = new java.util.HashMap<Long, PetSnapshot>();
+        for (var pet : pets.findAllById(ids)) {
+            result.put(pet.getId(), toSnapshot(pet));
+        }
+        return Map.copyOf(result);
+    }
+
+    @Override
+    public List<Long> findIdsMatchingName(String term) {
+        return pets.findAll(PetSpecifications.nameContains(term)).stream()
+                .map(Pet::getId)
+                .toList();
+    }
+
+    @Override
     public Page<PetSummaryResponse> list(
             @Nullable String query, ListStatus status, @Nullable Long clientId, Pageable pageable) {
         var term = SearchTerm.parse(query);
@@ -128,21 +157,9 @@ public class PetServiceImpl implements PetService {
         var sex = resolveOptionalCatalog(sexes, request.sexId(), pet.getSexId(), pet.getSex());
         var size = resolveOptionalCatalog(sizes, request.sizeId(), pet.getSizeId(), pet.getSize());
         var coatType = resolveOptionalCatalog(coatTypes, request.coatTypeId(), pet.getCoatTypeId(), pet.getCoatType());
+        var ageUnit = resolveOptionalCatalog(ageUnits, request.ageUnitId(), pet.getAgeUnitId(), pet.getAgeUnit());
 
-        var changed = pet.update(
-                request.name(),
-                specie,
-                breed,
-                sex,
-                size,
-                coatType,
-                request.color(),
-                request.notes(),
-                request.vaccinationComplete(),
-                request.dewormingComplete(),
-                request.hasBittenBefore(),
-                request.requiresMuzzle(),
-                request.sterilized());
+        var changed = pet.update(specie, toEditable(request, breed, sex, size, coatType, ageUnit));
         if (changed.isEmpty()) {
             return toDetail(pet);
         }
@@ -193,10 +210,28 @@ public class PetServiceImpl implements PetService {
         var coatType = requireOptionalActive(coatTypes, command.coatTypeId());
         var ageUnit = requireOptionalActive(ageUnits, command.ageUnitId());
 
-        var pet = pets.save(Pet.registerForClient(
-                clientId,
+        var pet = pets.save(
+                Pet.registerForClient(clientId, specie, toEditable(command, breed, sex, size, coatType, ageUnit)));
+        pets.flush();
+
+        audit.record(
+                AuditAction.CREATED,
+                ENTITY,
+                pet.getId(),
+                Map.of("clientId", clientId, "name", pet.getName(), "specieId", pet.getSpecieId()));
+
+        return toSnapshot(pet);
+    }
+
+    private static Pet.Editable toEditable(
+            NewPetCommand command,
+            @Nullable Breed breed,
+            @Nullable Sex sex,
+            @Nullable PetSize size,
+            @Nullable CoatType coatType,
+            @Nullable AgeUnit ageUnit) {
+        return new Pet.Editable(
                 command.name(),
-                specie,
                 breed,
                 sex,
                 size,
@@ -213,16 +248,93 @@ public class PetServiceImpl implements PetService {
                 command.sterilized(),
                 command.allergies(),
                 command.preexistingConditions(),
-                command.notes()));
-        pets.flush();
+                command.currentMedications(),
+                command.manipulationPaws(),
+                command.manipulationEars(),
+                command.manipulationMuzzle(),
+                command.manipulationTail(),
+                command.manipulationBelly(),
+                command.manipulationBack(),
+                command.manipulationNotes(),
+                command.bathReaction(),
+                command.dryerNoiseReaction(),
+                command.toolsReaction(),
+                command.groomingBehaviorNotes(),
+                command.growls(),
+                command.showsTeeth(),
+                command.bites(),
+                command.airSnaps(),
+                command.guardsBodyArea(),
+                command.fearBasedDefense(),
+                command.aggressionNotes(),
+                command.isPuppy(),
+                command.isSenior(),
+                command.isBrachycephalic(),
+                command.hasEpilepsy(),
+                command.hasHeartCondition(),
+                command.dogAggressive(),
+                command.separationAnxiety(),
+                command.specialConditionsNotes(),
+                command.dogSocialization(),
+                command.socializationNotes(),
+                command.notes());
+    }
 
-        audit.record(
-                AuditAction.CREATED,
-                ENTITY,
-                pet.getId(),
-                Map.of("clientId", clientId, "name", pet.getName(), "specieId", pet.getSpecieId()));
-
-        return toSnapshot(pet);
+    private static Pet.Editable toEditable(
+            UpdatePetRequest request,
+            @Nullable Breed breed,
+            @Nullable Sex sex,
+            @Nullable PetSize size,
+            @Nullable CoatType coatType,
+            @Nullable AgeUnit ageUnit) {
+        return new Pet.Editable(
+                request.name(),
+                breed,
+                sex,
+                size,
+                coatType,
+                request.birthDate(),
+                request.ageValue(),
+                ageUnit,
+                request.weightKg(),
+                request.color(),
+                request.vaccinationComplete(),
+                request.dewormingComplete(),
+                request.hasBittenBefore(),
+                request.requiresMuzzle(),
+                request.sterilized(),
+                request.allergies(),
+                request.preexistingConditions(),
+                request.currentMedications(),
+                request.manipulationPaws(),
+                request.manipulationEars(),
+                request.manipulationMuzzle(),
+                request.manipulationTail(),
+                request.manipulationBelly(),
+                request.manipulationBack(),
+                request.manipulationNotes(),
+                request.bathReaction(),
+                request.dryerNoiseReaction(),
+                request.toolsReaction(),
+                request.groomingBehaviorNotes(),
+                request.growls(),
+                request.showsTeeth(),
+                request.bites(),
+                request.airSnaps(),
+                request.guardsBodyArea(),
+                request.fearBasedDefense(),
+                request.aggressionNotes(),
+                request.isPuppy(),
+                request.isSenior(),
+                request.isBrachycephalic(),
+                request.hasEpilepsy(),
+                request.hasHeartCondition(),
+                request.dogAggressive(),
+                request.separationAnxiety(),
+                request.specialConditionsNotes(),
+                request.dogSocialization(),
+                request.socializationNotes(),
+                request.notes());
     }
 
     private Pet requirePet(Long id) {

@@ -1,0 +1,61 @@
+package com.ramiaka.grooming.scheduling.controller;
+
+import com.ramiaka.grooming.scheduling.controller.dto.AppointmentDetailResponse;
+import com.ramiaka.grooming.scheduling.controller.dto.AppointmentSummaryResponse;
+import com.ramiaka.grooming.scheduling.model.appointment.enums.AppointmentListStatus;
+import com.ramiaka.grooming.scheduling.service.SchedulingService;
+import com.ramiaka.grooming.shared.web.ApiPaths;
+import com.ramiaka.grooming.shared.web.PageRequests;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import java.time.LocalDate;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping(ApiPaths.APPOINTMENTS)
+@Tag(name = "Citas", description = "Consulta de citas e hilo ingreso → atención → egreso")
+public class AppointmentController {
+
+    private static final Set<String> SORTABLE = Set.of("scheduledDate", "startTime", "id");
+
+    private final SchedulingService scheduling;
+
+    public AppointmentController(SchedulingService scheduling) {
+        this.scheduling = scheduling;
+    }
+
+    @GetMapping
+    @Operation(summary = "Lista paginada de citas (hub Citas)")
+    public PagedModel<AppointmentSummaryResponse> list(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate dateFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate dateTo,
+            @RequestParam(defaultValue = "ALL") AppointmentListStatus status,
+            @RequestParam(required = false) @Nullable String q,
+            @RequestParam(required = false) @Nullable Long serviceCategoryId,
+            @ParameterObject
+                    @PageableDefault(
+                            sort = {"scheduledDate", "startTime"},
+                            direction = Sort.Direction.DESC)
+                    Pageable pageable) {
+        return new PagedModel<>(scheduling.list(
+                dateFrom, dateTo, status, q, serviceCategoryId, PageRequests.sanitize(pageable, SORTABLE)));
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Detalle consultivo de una cita con vínculos")
+    public AppointmentDetailResponse get(@PathVariable Long id) {
+        return scheduling.get(id);
+    }
+}

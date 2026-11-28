@@ -1,5 +1,10 @@
 package com.ramiaka.grooming.pet;
 
+import com.ramiaka.grooming.pet.model.pet.enums.BathReaction;
+import com.ramiaka.grooming.pet.model.pet.enums.DogSocialization;
+import com.ramiaka.grooming.pet.model.pet.enums.DryerNoiseReaction;
+import com.ramiaka.grooming.pet.model.pet.enums.ManipulationTolerance;
+import com.ramiaka.grooming.pet.model.pet.enums.ToolsReaction;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.jspecify.annotations.Nullable;
@@ -23,4 +28,33 @@ public record NewPetCommand(
         @Nullable Boolean sterilized,
         @Nullable String allergies,
         @Nullable String preexistingConditions,
+        @Nullable String currentMedications,
+        @Nullable ManipulationTolerance manipulationPaws,
+        @Nullable ManipulationTolerance manipulationEars,
+        @Nullable ManipulationTolerance manipulationMuzzle,
+        @Nullable ManipulationTolerance manipulationTail,
+        @Nullable ManipulationTolerance manipulationBelly,
+        @Nullable ManipulationTolerance manipulationBack,
+        @Nullable String manipulationNotes,
+        @Nullable BathReaction bathReaction,
+        @Nullable DryerNoiseReaction dryerNoiseReaction,
+        @Nullable ToolsReaction toolsReaction,
+        @Nullable String groomingBehaviorNotes,
+        boolean growls,
+        boolean showsTeeth,
+        boolean bites,
+        boolean airSnaps,
+        boolean guardsBodyArea,
+        boolean fearBasedDefense,
+        @Nullable String aggressionNotes,
+        boolean isPuppy,
+        boolean isSenior,
+        boolean isBrachycephalic,
+        boolean hasEpilepsy,
+        boolean hasHeartCondition,
+        boolean dogAggressive,
+        boolean separationAnxiety,
+        @Nullable String specialConditionsNotes,
+        @Nullable DogSocialization dogSocialization,
+        @Nullable String socializationNotes,
         @Nullable String notes) {}

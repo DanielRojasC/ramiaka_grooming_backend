@@ -1,11 +1,15 @@
 package com.ramiaka.grooming.catalog.controller;
 
+import com.ramiaka.grooming.catalog.controller.dto.AgeUnitResponse;
 import com.ramiaka.grooming.catalog.controller.dto.BreedResponse;
+import com.ramiaka.grooming.catalog.controller.dto.CareRecommendationResponse;
 import com.ramiaka.grooming.catalog.controller.dto.CoatTypeResponse;
 import com.ramiaka.grooming.catalog.controller.dto.DocumentTypeResponse;
 import com.ramiaka.grooming.catalog.controller.dto.PetSizeResponse;
+import com.ramiaka.grooming.catalog.controller.dto.ServiceCategoryResponse;
 import com.ramiaka.grooming.catalog.controller.dto.SexResponse;
 import com.ramiaka.grooming.catalog.controller.dto.SpeciesResponse;
+import com.ramiaka.grooming.catalog.controller.dto.TriageDecisionResponse;
 import com.ramiaka.grooming.catalog.service.CatalogService;
 import com.ramiaka.grooming.shared.web.ApiPaths;
 import io.swagger.v3.oas.annotations.Operation;
@@ -61,5 +65,29 @@ public class CatalogController {
     @Operation(summary = "Sexos activos")
     public List<SexResponse> sexes() {
         return catalogs.listSexes();
+    }
+
+    @GetMapping("/age-units")
+    @Operation(summary = "Unidades de edad activas")
+    public List<AgeUnitResponse> ageUnits() {
+        return catalogs.listAgeUnits();
+    }
+
+    @GetMapping("/triage-decisions")
+    @Operation(summary = "Decisiones operativas de triage activas")
+    public List<TriageDecisionResponse> triageDecisions() {
+        return catalogs.listTriageDecisions();
+    }
+
+    @GetMapping("/service-categories")
+    @Operation(summary = "Categorías de servicio activas")
+    public List<ServiceCategoryResponse> serviceCategories() {
+        return catalogs.listServiceCategories();
+    }
+
+    @GetMapping("/care-recommendations")
+    @Operation(summary = "Recomendaciones de cuidado activas")
+    public List<CareRecommendationResponse> careRecommendations() {
+        return catalogs.listCareRecommendations();
     }
 }
