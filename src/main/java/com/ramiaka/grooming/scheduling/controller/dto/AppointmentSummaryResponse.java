@@ -1,9 +1,11 @@
 package com.ramiaka.grooming.scheduling.controller.dto;
 
 import com.ramiaka.grooming.scheduling.model.appointment.Appointment;
+import com.ramiaka.grooming.scheduling.model.appointment.enums.AppointmentAction;
 import com.ramiaka.grooming.scheduling.model.appointment.enums.AppointmentStatus;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 public record AppointmentSummaryResponse(
@@ -17,6 +19,7 @@ public record AppointmentSummaryResponse(
         LocalDate scheduledDate,
         LocalTime startTime,
         @Nullable LocalTime endTime,
+        @Nullable Short estimatedDurationMin,
         AppointmentStatus status,
         String statusName,
         @Nullable String notes,
@@ -27,6 +30,7 @@ public record AppointmentSummaryResponse(
         @Nullable Long dischargeId,
         @Nullable String dischargeStatus,
         @Nullable String dischargeStatusName,
+        List<AppointmentAction> allowedActions,
         String version) {
 
     public static AppointmentSummaryResponse from(
@@ -52,6 +56,7 @@ public record AppointmentSummaryResponse(
                 appointment.getScheduledDate(),
                 appointment.getStartTime(),
                 appointment.getEndTime(),
+                appointment.getEstimatedDurationMin(),
                 appointment.apiStatus(),
                 appointment.requireStatus().getName(),
                 appointment.getNotes(),
@@ -62,6 +67,7 @@ public record AppointmentSummaryResponse(
                 dischargeId,
                 dischargeStatus,
                 dischargeStatusName,
+                appointment.allowedActions(),
                 appointment.versionToken());
     }
 }

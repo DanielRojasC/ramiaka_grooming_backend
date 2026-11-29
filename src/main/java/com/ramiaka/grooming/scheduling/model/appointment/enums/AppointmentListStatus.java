@@ -5,5 +5,7 @@ public enum AppointmentListStatus {
     NOT_STARTED,
     IN_PROGRESS,
     COMPLETED,
+    CANCELLED,
+    NO_SHOW,
     ALL
 }

@@ -2,6 +2,7 @@ package com.ramiaka.grooming.catalog.controller;
 
 import com.ramiaka.grooming.catalog.controller.dto.AgeUnitResponse;
 import com.ramiaka.grooming.catalog.controller.dto.BreedResponse;
+import com.ramiaka.grooming.catalog.controller.dto.CancellationReasonResponse;
 import com.ramiaka.grooming.catalog.controller.dto.CareRecommendationResponse;
 import com.ramiaka.grooming.catalog.controller.dto.CoatTypeResponse;
 import com.ramiaka.grooming.catalog.controller.dto.DocumentTypeResponse;
@@ -89,5 +90,11 @@ public class CatalogController {
     @Operation(summary = "Recomendaciones de cuidado activas")
     public List<CareRecommendationResponse> careRecommendations() {
         return catalogs.listCareRecommendations();
+    }
+
+    @GetMapping("/cancellation-reasons")
+    @Operation(summary = "Motivos de cancelación de cita activos")
+    public List<CancellationReasonResponse> cancellationReasons() {
+        return catalogs.listCancellationReasons();
     }
 }

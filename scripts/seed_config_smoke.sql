@@ -109,7 +109,9 @@ INSERT INTO config.status (name, active)
 VALUES
     ('SIN INICIAR', true),
     ('EN PROGRESO', true),
-    ('FINALIZADO', true)
+    ('FINALIZADO', true),
+    ('CANCELADO', true),
+    ('NO ASISTIÓ', true)
 ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO config.triage_decision (name, active)

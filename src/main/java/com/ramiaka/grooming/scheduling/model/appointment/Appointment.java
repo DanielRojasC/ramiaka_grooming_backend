@@ -1,7 +1,10 @@
 package com.ramiaka.grooming.scheduling.model.appointment;
 
 import com.ramiaka.grooming.catalog.model.status.Status;
+import com.ramiaka.grooming.scheduling.exception.enums.SchedulingError;
+import com.ramiaka.grooming.scheduling.model.appointment.enums.AppointmentAction;
 import com.ramiaka.grooming.scheduling.model.appointment.enums.AppointmentStatus;
+import com.ramiaka.grooming.shared.error.exception.BusinessRuleException;
 import com.ramiaka.grooming.shared.persistence.entity.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -11,7 +14,10 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -72,6 +78,29 @@ public class Appointment extends BaseEntity {
         this.startTime = LocalTime.MIDNIGHT;
     }
 
+    public static Appointment schedule(
+            long clientId,
+            long petId,
+            long serviceCategoryId,
+            Status status,
+            LocalDate scheduledDate,
+            LocalTime startTime,
+            @Nullable LocalTime endTime,
+            @Nullable Short estimatedDurationMin,
+            @Nullable String notes) {
+        var appointment = new Appointment();
+        appointment.clientId = clientId;
+        appointment.petId = petId;
+        appointment.serviceCategoryId = serviceCategoryId;
+        appointment.status = status;
+        appointment.scheduledDate = scheduledDate;
+        appointment.startTime = startTime;
+        appointment.endTime = endTime;
+        appointment.estimatedDurationMin = estimatedDurationMin;
+        appointment.notes = notes;
+        return appointment;
+    }
+
     public static Appointment walkIn(
             long clientId,
             long petId,
@@ -80,15 +109,38 @@ public class Appointment extends BaseEntity {
             LocalDate scheduledDate,
             LocalTime startTime,
             String notes) {
-        var appointment = new Appointment();
-        appointment.clientId = clientId;
-        appointment.petId = petId;
-        appointment.serviceCategoryId = serviceCategoryId;
-        appointment.status = status;
-        appointment.scheduledDate = scheduledDate;
-        appointment.startTime = startTime;
-        appointment.notes = notes;
-        return appointment;
+        return schedule(clientId, petId, serviceCategoryId, status, scheduledDate, startTime, null, null, notes);
+    }
+
+    public void reschedule(
+            long serviceCategoryId,
+            LocalDate scheduledDate,
+            LocalTime startTime,
+            @Nullable LocalTime endTime,
+            @Nullable Short estimatedDurationMin,
+            @Nullable String notes) {
+        requireEditable();
+        this.serviceCategoryId = serviceCategoryId;
+        this.scheduledDate = scheduledDate;
+        this.startTime = startTime;
+        this.endTime = endTime;
+        this.estimatedDurationMin = estimatedDurationMin;
+        this.notes = notes;
+    }
+
+    public void cancel(Status cancelledStatus, @Nullable Long reasonId, @Nullable String cancellationNotes) {
+        requireEditable();
+        this.status = cancelledStatus;
+        this.cancellationReasonId = reasonId;
+        this.cancellationNotes = cancellationNotes;
+    }
+
+    public void markNoShow(Status noShowStatus, @Nullable String notes) {
+        requireEditable();
+        this.status = noShowStatus;
+        if (notes != null && !notes.isBlank()) {
+            this.notes = notes;
+        }
     }
 
     public void markInProgress(Status inProgressStatus) {
@@ -102,6 +154,19 @@ public class Appointment extends BaseEntity {
         }
         this.status = completedStatus;
         return true;
+    }
+
+    public List<AppointmentAction> allowedActions() {
+        if (apiStatus() != AppointmentStatus.NOT_STARTED) {
+            return List.of();
+        }
+        return List.copyOf(EnumSet.of(AppointmentAction.UPDATE, AppointmentAction.CANCEL, AppointmentAction.NO_SHOW));
+    }
+
+    private void requireEditable() {
+        if (apiStatus() != AppointmentStatus.NOT_STARTED) {
+            throw new BusinessRuleException(SchedulingError.INVALID_STATUS_TRANSITION);
+        }
     }
 
     public Long getClientId() {
@@ -136,7 +201,41 @@ public class Appointment extends BaseEntity {
         return endTime;
     }
 
+    public @Nullable Short getEstimatedDurationMin() {
+        return estimatedDurationMin;
+    }
+
+    public @Nullable Long getCancellationReasonId() {
+        return cancellationReasonId;
+    }
+
+    public @Nullable String getCancellationNotes() {
+        return cancellationNotes;
+    }
+
     public @Nullable String getNotes() {
         return notes;
+    }
+
+    /** Inclusive window start for overlap checks. */
+    public LocalTime windowStart() {
+        return startTime;
+    }
+
+    /** Exclusive-ish window end: endTime, or start + duration, or start + 60m. */
+    public LocalTime windowEnd() {
+        if (endTime != null) {
+            return endTime;
+        }
+        var minutes = estimatedDurationMin != null && estimatedDurationMin > 0 ? estimatedDurationMin.intValue() : 60;
+        return startTime.plusMinutes(minutes);
+    }
+
+    public static boolean windowsOverlap(LocalTime aStart, LocalTime aEnd, LocalTime bStart, LocalTime bEnd) {
+        return aStart.isBefore(bEnd) && bStart.isBefore(aEnd);
+    }
+
+    public static Set<AppointmentStatus> conflictingStatuses() {
+        return EnumSet.of(AppointmentStatus.NOT_STARTED, AppointmentStatus.IN_PROGRESS);
     }
 }

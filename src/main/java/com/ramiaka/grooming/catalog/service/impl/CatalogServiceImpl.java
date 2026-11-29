@@ -4,6 +4,7 @@ import com.ramiaka.grooming.catalog.OfferingCategorySnapshot;
 import com.ramiaka.grooming.catalog.OfferingStepSnapshot;
 import com.ramiaka.grooming.catalog.controller.dto.AgeUnitResponse;
 import com.ramiaka.grooming.catalog.controller.dto.BreedResponse;
+import com.ramiaka.grooming.catalog.controller.dto.CancellationReasonResponse;
 import com.ramiaka.grooming.catalog.controller.dto.CareRecommendationResponse;
 import com.ramiaka.grooming.catalog.controller.dto.CoatTypeResponse;
 import com.ramiaka.grooming.catalog.controller.dto.DocumentTypeResponse;
@@ -15,6 +16,7 @@ import com.ramiaka.grooming.catalog.controller.dto.TriageDecisionResponse;
 import com.ramiaka.grooming.catalog.exception.enums.CatalogError;
 import com.ramiaka.grooming.catalog.repository.ageunit.AgeUnitRepository;
 import com.ramiaka.grooming.catalog.repository.breed.BreedRepository;
+import com.ramiaka.grooming.catalog.repository.cancellationreason.CancellationReasonRepository;
 import com.ramiaka.grooming.catalog.repository.carerecommendation.CareRecommendationRepository;
 import com.ramiaka.grooming.catalog.repository.coattype.CoatTypeRepository;
 import com.ramiaka.grooming.catalog.repository.documenttype.DocumentTypeRepository;
@@ -48,6 +50,7 @@ public class CatalogServiceImpl implements CatalogService {
     private final OfferingCategoryRepository offeringCategories;
     private final OfferingStepRepository offeringSteps;
     private final CareRecommendationRepository careRecommendations;
+    private final CancellationReasonRepository cancellationReasons;
 
     public CatalogServiceImpl(
             DocumentTypeRepository documentTypes,
@@ -60,7 +63,8 @@ public class CatalogServiceImpl implements CatalogService {
             TriageDecisionRepository triageDecisions,
             OfferingCategoryRepository offeringCategories,
             OfferingStepRepository offeringSteps,
-            CareRecommendationRepository careRecommendations) {
+            CareRecommendationRepository careRecommendations,
+            CancellationReasonRepository cancellationReasons) {
         this.documentTypes = documentTypes;
         this.species = species;
         this.breeds = breeds;
@@ -72,6 +76,7 @@ public class CatalogServiceImpl implements CatalogService {
         this.offeringCategories = offeringCategories;
         this.offeringSteps = offeringSteps;
         this.careRecommendations = careRecommendations;
+        this.cancellationReasons = cancellationReasons;
     }
 
     @Override
@@ -134,6 +139,13 @@ public class CatalogServiceImpl implements CatalogService {
     public List<CareRecommendationResponse> listCareRecommendations() {
         return careRecommendations.findByActiveTrueOrderByIdAsc().stream()
                 .map(CareRecommendationResponse::from)
+                .toList();
+    }
+
+    @Override
+    public List<CancellationReasonResponse> listCancellationReasons() {
+        return cancellationReasons.findByActiveTrueOrderByIdAsc().stream()
+                .map(CancellationReasonResponse::from)
                 .toList();
     }
 

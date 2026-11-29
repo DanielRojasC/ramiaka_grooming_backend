@@ -1,6 +1,7 @@
 package com.ramiaka.grooming.scheduling.service.impl;
 
 import com.ramiaka.grooming.catalog.CatalogApi;
+import com.ramiaka.grooming.catalog.repository.cancellationreason.CancellationReasonRepository;
 import com.ramiaka.grooming.catalog.repository.status.StatusRepository;
 import com.ramiaka.grooming.client.ClientApi;
 import com.ramiaka.grooming.client.ClientContact;
@@ -10,9 +11,13 @@ import com.ramiaka.grooming.scheduling.AppointmentSnapshot;
 import com.ramiaka.grooming.scheduling.WalkInAppointmentCommand;
 import com.ramiaka.grooming.scheduling.controller.dto.AppointmentDetailResponse;
 import com.ramiaka.grooming.scheduling.controller.dto.AppointmentSummaryResponse;
+import com.ramiaka.grooming.scheduling.controller.dto.CancelAppointmentRequest;
+import com.ramiaka.grooming.scheduling.controller.dto.CreateAppointmentRequest;
 import com.ramiaka.grooming.scheduling.controller.dto.LinkedAdmissionSummary;
 import com.ramiaka.grooming.scheduling.controller.dto.LinkedDischargeSummary;
 import com.ramiaka.grooming.scheduling.controller.dto.LinkedGroomingSessionSummary;
+import com.ramiaka.grooming.scheduling.controller.dto.NoShowAppointmentRequest;
+import com.ramiaka.grooming.scheduling.controller.dto.UpdateAppointmentRequest;
 import com.ramiaka.grooming.scheduling.exception.enums.SchedulingError;
 import com.ramiaka.grooming.scheduling.model.appointment.Appointment;
 import com.ramiaka.grooming.scheduling.model.appointment.enums.AppointmentListStatus;
@@ -23,19 +28,26 @@ import com.ramiaka.grooming.scheduling.repository.appointment.AppointmentReposit
 import com.ramiaka.grooming.scheduling.repository.appointment.AppointmentSessionLink;
 import com.ramiaka.grooming.scheduling.repository.appointment.AppointmentSpecifications;
 import com.ramiaka.grooming.scheduling.service.SchedulingService;
+import com.ramiaka.grooming.shared.error.ConflictItem;
 import com.ramiaka.grooming.shared.error.enums.CommonError;
 import com.ramiaka.grooming.shared.error.exception.BusinessRuleException;
+import com.ramiaka.grooming.shared.error.exception.ConflictException;
 import com.ramiaka.grooming.shared.error.exception.InvalidRequestException;
 import com.ramiaka.grooming.shared.error.exception.NotFoundException;
+import com.ramiaka.grooming.shared.idempotency.IdempotencyService;
 import com.ramiaka.grooming.shared.web.PageRequests;
 import com.ramiaka.grooming.shared.web.SearchTerm;
+import com.ramiaka.grooming.shared.web.VersionParam;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -54,34 +66,42 @@ public class SchedulingServiceImpl implements SchedulingService {
     private static final String STATUS_NOT_STARTED = "SIN INICIAR";
     private static final String STATUS_IN_PROGRESS = "EN PROGRESO";
     private static final String STATUS_COMPLETED = "FINALIZADO";
+    private static final String STATUS_CANCELLED = "CANCELADO";
+    private static final String STATUS_NO_SHOW = "NO ASISTIÓ";
+    private static final String CREATE_SCOPE = "appointment:create";
     private static final Sort DEFAULT_SORT =
             Sort.by(Sort.Order.desc("scheduledDate"), Sort.Order.desc("startTime"), Sort.Order.asc("id"));
     private static final Set<String> TEXT_SORTS = Set.of();
 
     private final AppointmentRepository appointments;
     private final StatusRepository statuses;
+    private final CancellationReasonRepository cancellationReasons;
     private final PetApi pets;
     private final ClientApi clients;
     private final CatalogApi catalog;
+    private final IdempotencyService idempotency;
 
     public SchedulingServiceImpl(
             AppointmentRepository appointments,
             StatusRepository statuses,
+            CancellationReasonRepository cancellationReasons,
             PetApi pets,
             ClientApi clients,
-            CatalogApi catalog) {
+            CatalogApi catalog,
+            IdempotencyService idempotency) {
         this.appointments = appointments;
         this.statuses = statuses;
+        this.cancellationReasons = cancellationReasons;
         this.pets = pets;
         this.clients = clients;
         this.catalog = catalog;
+        this.idempotency = idempotency;
     }
 
     @Override
     @Transactional
     public AppointmentSnapshot createWalkIn(WalkInAppointmentCommand command) {
-        var status = statuses.findByNameIgnoreCase(STATUS_NOT_STARTED)
-                .orElseThrow(() -> new BusinessRuleException(SchedulingError.CATALOG_ENTRY_NOT_FOUND));
+        var status = requireStatus(STATUS_NOT_STARTED);
         var local = command.receivedAt().atZone(BUSINESS_ZONE);
         var appointment = appointments.save(Appointment.walkIn(
                 command.clientId(),
@@ -112,9 +132,7 @@ public class SchedulingServiceImpl implements SchedulingService {
         var appointment = appointments
                 .findById(appointmentId)
                 .orElseThrow(() -> new BusinessRuleException(SchedulingError.APPOINTMENT_NOT_FOUND));
-        var status = statuses.findByNameIgnoreCase(STATUS_IN_PROGRESS)
-                .orElseThrow(() -> new BusinessRuleException(SchedulingError.CATALOG_ENTRY_NOT_FOUND));
-        appointment.markInProgress(status);
+        appointment.markInProgress(requireStatus(STATUS_IN_PROGRESS));
         appointments.flush();
     }
 
@@ -124,11 +142,72 @@ public class SchedulingServiceImpl implements SchedulingService {
         var appointment = appointments
                 .findById(appointmentId)
                 .orElseThrow(() -> new BusinessRuleException(SchedulingError.APPOINTMENT_NOT_FOUND));
-        var status = statuses.findByNameIgnoreCase(STATUS_COMPLETED)
-                .orElseThrow(() -> new BusinessRuleException(SchedulingError.CATALOG_ENTRY_NOT_FOUND));
-        if (appointment.markCompleted(status)) {
+        if (appointment.markCompleted(requireStatus(STATUS_COMPLETED))) {
             appointments.flush();
         }
+    }
+
+    @Override
+    @Transactional
+    public AppointmentDetailResponse create(CreateAppointmentRequest request, UUID idempotencyKey) {
+        return idempotency.execute(CREATE_SCOPE, idempotencyKey, request, () -> doCreate(request));
+    }
+
+    @Override
+    @Transactional
+    public AppointmentDetailResponse update(long id, UpdateAppointmentRequest request) {
+        var appointment =
+                appointments.findByIdWithStatus(id).orElseThrow(() -> new NotFoundException(CommonError.NOT_FOUND));
+        appointment.verifyVersion(VersionParam.parse(request.version()));
+        validateTimeWindow(request.startTime(), request.endTime());
+        catalog.requireActiveCategory(request.serviceCategoryId());
+        assertNoOverlap(
+                request.scheduledDate(),
+                request.startTime(),
+                resolveWindowEnd(request.startTime(), request.endTime(), request.estimatedDurationMin()),
+                appointment.getId(),
+                Boolean.TRUE.equals(request.allowOverlap()));
+        appointment.reschedule(
+                request.serviceCategoryId(),
+                request.scheduledDate(),
+                request.startTime(),
+                request.endTime(),
+                request.estimatedDurationMin(),
+                blankToNull(request.notes()));
+        appointments.flush();
+        return get(appointment.getId());
+    }
+
+    @Override
+    @Transactional
+    public AppointmentDetailResponse cancel(long id, CancelAppointmentRequest request) {
+        var appointment =
+                appointments.findByIdWithStatus(id).orElseThrow(() -> new NotFoundException(CommonError.NOT_FOUND));
+        appointment.verifyVersion(VersionParam.parse(request.version()));
+        Long reasonId = null;
+        if (request.cancellationReasonId() != null) {
+            var reason = cancellationReasons
+                    .findById(request.cancellationReasonId())
+                    .orElseThrow(() -> new BusinessRuleException(SchedulingError.CATALOG_ENTRY_NOT_FOUND));
+            if (!reason.isActive()) {
+                throw new BusinessRuleException(SchedulingError.CATALOG_ENTRY_NOT_FOUND);
+            }
+            reasonId = reason.getId();
+        }
+        appointment.cancel(requireStatus(STATUS_CANCELLED), reasonId, blankToNull(request.cancellationNotes()));
+        appointments.flush();
+        return get(appointment.getId());
+    }
+
+    @Override
+    @Transactional
+    public AppointmentDetailResponse markNoShow(long id, NoShowAppointmentRequest request) {
+        var appointment =
+                appointments.findByIdWithStatus(id).orElseThrow(() -> new NotFoundException(CommonError.NOT_FOUND));
+        appointment.verifyVersion(VersionParam.parse(request.version()));
+        appointment.markNoShow(requireStatus(STATUS_NO_SHOW), blankToNull(request.notes()));
+        appointments.flush();
+        return get(appointment.getId());
     }
 
     @Override
@@ -209,6 +288,80 @@ public class SchedulingServiceImpl implements SchedulingService {
                 admission,
                 session,
                 discharge);
+    }
+
+    private AppointmentDetailResponse doCreate(CreateAppointmentRequest request) {
+        validateTimeWindow(request.startTime(), request.endTime());
+        var pet = pets.requireActive(request.petId());
+        if (!pet.clientId().equals(request.clientId())) {
+            throw new BusinessRuleException(SchedulingError.APPOINTMENT_PET_MISMATCH);
+        }
+        catalog.requireActiveCategory(request.serviceCategoryId());
+        assertNoOverlap(
+                request.scheduledDate(),
+                request.startTime(),
+                resolveWindowEnd(request.startTime(), request.endTime(), request.estimatedDurationMin()),
+                null,
+                Boolean.TRUE.equals(request.allowOverlap()));
+        var appointment = appointments.save(Appointment.schedule(
+                request.clientId(),
+                request.petId(),
+                request.serviceCategoryId(),
+                requireStatus(STATUS_NOT_STARTED),
+                request.scheduledDate(),
+                request.startTime(),
+                request.endTime(),
+                request.estimatedDurationMin(),
+                blankToNull(request.notes())));
+        appointments.flush();
+        return get(appointment.getId());
+    }
+
+    private void assertNoOverlap(
+            LocalDate date, LocalTime start, LocalTime end, @Nullable Long excludeId, boolean allowOverlap) {
+        if (allowOverlap) {
+            return;
+        }
+        var statusNames = Appointment.conflictingStatuses().stream()
+                .map(s -> s.dbName().toLowerCase(Locale.ROOT))
+                .toList();
+        var conflicts = new ArrayList<ConflictItem>();
+        for (var other : appointments.findByScheduledDateAndStatusNames(date, statusNames)) {
+            if (excludeId != null && excludeId.equals(other.getId())) {
+                continue;
+            }
+            if (Appointment.windowsOverlap(start, end, other.windowStart(), other.windowEnd())) {
+                var petMap = pets.findSnapshotsByIds(Set.of(other.getPetId()));
+                var label = petName(petMap, other.getPetId()) + " · "
+                        + other.getStartTime().toString().substring(0, 5) + "–"
+                        + other.windowEnd().toString().substring(0, 5);
+                conflicts.add(new ConflictItem(other.getId(), label));
+            }
+        }
+        if (!conflicts.isEmpty()) {
+            throw new ConflictException(SchedulingError.APPOINTMENT_OVERLAP, conflicts);
+        }
+    }
+
+    private static void validateTimeWindow(LocalTime start, @Nullable LocalTime end) {
+        if (end != null && !end.isAfter(start)) {
+            throw new InvalidRequestException(
+                    "endTime", "INVALID_RANGE", "La hora de fin debe ser posterior a la de inicio.");
+        }
+    }
+
+    private static LocalTime resolveWindowEnd(
+            LocalTime start, @Nullable LocalTime end, @Nullable Short estimatedDurationMin) {
+        if (end != null) {
+            return end;
+        }
+        var minutes = estimatedDurationMin != null && estimatedDurationMin > 0 ? estimatedDurationMin.intValue() : 60;
+        return start.plusMinutes(minutes);
+    }
+
+    private com.ramiaka.grooming.catalog.model.status.Status requireStatus(String name) {
+        return statuses.findByNameIgnoreCase(name)
+                .orElseThrow(() -> new BusinessRuleException(SchedulingError.CATALOG_ENTRY_NOT_FOUND));
     }
 
     private DateRange resolveDateRange(@Nullable LocalDate dateFrom, @Nullable LocalDate dateTo) {
@@ -301,6 +454,13 @@ public class SchedulingServiceImpl implements SchedulingService {
                 appointment.getPetId(),
                 appointment.getServiceCategoryId(),
                 appointment.requireStatus().getName());
+    }
+
+    private static @Nullable String blankToNull(@Nullable String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.strip();
     }
 
     private record DateRange(LocalDate from, LocalDate to) {}

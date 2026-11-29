@@ -3,6 +3,7 @@ package com.ramiaka.grooming.catalog.service;
 import com.ramiaka.grooming.catalog.CatalogApi;
 import com.ramiaka.grooming.catalog.controller.dto.AgeUnitResponse;
 import com.ramiaka.grooming.catalog.controller.dto.BreedResponse;
+import com.ramiaka.grooming.catalog.controller.dto.CancellationReasonResponse;
 import com.ramiaka.grooming.catalog.controller.dto.CareRecommendationResponse;
 import com.ramiaka.grooming.catalog.controller.dto.CoatTypeResponse;
 import com.ramiaka.grooming.catalog.controller.dto.DocumentTypeResponse;
@@ -34,4 +35,6 @@ public interface CatalogService extends CatalogApi {
     List<ServiceCategoryResponse> listServiceCategories();
 
     List<CareRecommendationResponse> listCareRecommendations();
+
+    List<CancellationReasonResponse> listCancellationReasons();
 }

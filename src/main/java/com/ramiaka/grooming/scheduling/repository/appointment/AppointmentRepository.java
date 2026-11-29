@@ -1,6 +1,7 @@
 package com.ramiaka.grooming.scheduling.repository.appointment;
 
 import com.ramiaka.grooming.scheduling.model.appointment.Appointment;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +16,15 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long>,
     @EntityGraph(attributePaths = "status")
     @Query("select a from Appointment a where a.id = :id")
     Optional<Appointment> findByIdWithStatus(@Param("id") Long id);
+
+    @EntityGraph(attributePaths = "status")
+    @Query("""
+            select a from Appointment a
+            where a.scheduledDate = :date
+              and lower(a.status.name) in :statusNames
+            """)
+    List<Appointment> findByScheduledDateAndStatusNames(
+            @Param("date") LocalDate date, @Param("statusNames") Collection<String> statusNames);
 
     @Query(value = """
                     select a.id as appointmentId,
