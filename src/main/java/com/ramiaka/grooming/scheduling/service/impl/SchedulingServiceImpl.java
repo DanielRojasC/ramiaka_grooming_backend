@@ -54,7 +54,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -145,10 +144,24 @@ public class SchedulingServiceImpl implements SchedulingService {
     @Override
     public AppointmentSnapshot requireForAdmission(long appointmentId, long petId, long clientId) {
         var appointment = appointments
-                .findById(appointmentId)
+                .findByIdWithStatus(appointmentId)
                 .orElseThrow(() -> new BusinessRuleException(SchedulingError.APPOINTMENT_NOT_FOUND));
         if (!appointment.getPetId().equals(petId) || !appointment.getClientId().equals(clientId)) {
             throw new BusinessRuleException(SchedulingError.APPOINTMENT_PET_MISMATCH);
+        }
+        return toSnapshot(appointment);
+    }
+
+    @Override
+    public AppointmentSnapshot requireAdmittable(long appointmentId, long petId, long clientId) {
+        var appointment = appointments
+                .findByIdWithStatus(appointmentId)
+                .orElseThrow(() -> new BusinessRuleException(SchedulingError.APPOINTMENT_NOT_FOUND));
+        if (!appointment.getPetId().equals(petId) || !appointment.getClientId().equals(clientId)) {
+            throw new BusinessRuleException(SchedulingError.APPOINTMENT_PET_MISMATCH);
+        }
+        if (appointment.apiStatus() != AppointmentStatus.NOT_STARTED) {
+            throw new BusinessRuleException(SchedulingError.INVALID_STATUS_TRANSITION);
         }
         return toSnapshot(appointment);
     }
@@ -519,10 +532,8 @@ public class SchedulingServiceImpl implements SchedulingService {
     }
 
     private Map<Long, String> categoryNames(Collection<Long> ids) {
-        return ids.stream()
-                .map(id -> catalog.findCategoryById(id).orElse(null))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toMap(c -> c.id(), c -> c.name(), (a, b) -> a));
+        return catalog.findCategoriesByIds(ids).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().name(), (a, b) -> a));
     }
 
     private LinkedAdmissionSummary toAdmissionSummary(AppointmentAdmissionLink link) {

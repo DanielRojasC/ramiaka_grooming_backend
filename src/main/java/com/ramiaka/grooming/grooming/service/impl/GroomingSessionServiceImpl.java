@@ -41,6 +41,7 @@ import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -143,9 +144,7 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
                 .map(GroomingSession::getServiceCategoryId)
                 .collect(Collectors.toCollection(HashSet::new));
         var categoryNames = new HashMap<Long, String>();
-        for (var categoryId : categoryIds) {
-            catalogs.findCategoryById(categoryId).ifPresent(cat -> categoryNames.put(cat.id(), cat.name()));
-        }
+        catalogs.findCategoriesByIds(categoryIds).forEach((id, cat) -> categoryNames.put(id, cat.name()));
 
         return page.map(session -> {
             var pet = petSnapshots.get(session.getPetId());
@@ -199,6 +198,21 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
         return toDischargeSnapshot(session);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Long> admissionIdsBySessionIds(Collection<Long> sessionIds) {
+        if (sessionIds == null || sessionIds.isEmpty()) {
+            return Map.of();
+        }
+        var result = new HashMap<Long, Long>();
+        for (var row : sessions.findAdmissionIdsByIds(sessionIds)) {
+            if (row.getId() != null && row.getAdmissionId() != null) {
+                result.put(row.getId(), row.getAdmissionId());
+            }
+        }
+        return result;
+    }
+
     private static GroomingSessionDischargeSnapshot toDischargeSnapshot(GroomingSession session) {
         return new GroomingSessionDischargeSnapshot(
                 session.getId(),
@@ -212,7 +226,12 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
     @Transactional
     public SessionChecklistItemResponse updateChecklistItem(
             Long sessionId, Long itemId, UpdateChecklistItemRequest request) {
-        sessions.findById(sessionId).orElseThrow(() -> new NotFoundException(GroomingError.GROOMING_SESSION_NOT_FOUND));
+        var session = sessions.findByIdWithStatus(sessionId)
+                .orElseThrow(() -> new NotFoundException(GroomingError.GROOMING_SESSION_NOT_FOUND));
+        var sessionStatus = session.apiStatus();
+        if (sessionStatus == GroomingSessionStatus.FINISHED || sessionStatus == GroomingSessionStatus.CANCELLED) {
+            throw new BusinessRuleException(GroomingError.INVALID_STATUS_TRANSITION);
+        }
 
         var expected = VersionParam.parse(request.version());
         var item = checklistItems
@@ -273,7 +292,8 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
         var session = sessions.findByIdForUpdate(id)
                 .orElseThrow(() -> new NotFoundException(GroomingError.GROOMING_SESSION_NOT_FOUND));
 
-        if (session.apiStatus() == GroomingSessionStatus.FINISHED) {
+        var status = session.apiStatus();
+        if (status == GroomingSessionStatus.FINISHED || status == GroomingSessionStatus.CANCELLED) {
             throw new BusinessRuleException(GroomingError.INVALID_STATUS_TRANSITION);
         }
         session.verifyVersion(expected);

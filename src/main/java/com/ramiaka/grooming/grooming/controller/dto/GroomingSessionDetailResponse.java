@@ -56,7 +56,8 @@ public record GroomingSessionDetailResponse(
     }
 
     private static List<String> allowedActionsFor(GroomingSession session) {
-        if (session.apiStatus() == GroomingSessionStatus.FINISHED) {
+        var status = session.apiStatus();
+        if (status == GroomingSessionStatus.FINISHED || status == GroomingSessionStatus.CANCELLED) {
             return List.of();
         }
         return List.of("FINISH");

@@ -2,6 +2,7 @@ package com.ramiaka.grooming.catalog;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Public API of the catalog module for other modules (scheduling, grooming, admission). */
@@ -17,6 +18,9 @@ public interface CatalogApi {
 
     /** Category by id (active or not); empty when missing. */
     Optional<OfferingCategorySnapshot> findCategoryById(long categoryId);
+
+    /** Categories by ids (active or not); missing ids are absent from the result. */
+    Map<Long, OfferingCategorySnapshot> findCategoriesByIds(Collection<Long> categoryIds);
 
     /** Active steps of a category ordered by id ascending (empty list if none). */
     List<OfferingStepSnapshot> listActiveStepsByCategoryId(long categoryId);

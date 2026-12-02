@@ -136,7 +136,7 @@ public class AdmissionServiceImpl implements AdmissionService {
             appointmentId = walkIn.id();
             serviceCategoryId = walkIn.serviceCategoryId();
         } else {
-            var appointment = scheduling.requireForAdmission(request.appointmentId(), pet.id(), pet.clientId());
+            var appointment = scheduling.requireAdmittable(request.appointmentId(), pet.id(), pet.clientId());
             appointmentId = appointment.id();
             serviceCategoryId = appointment.serviceCategoryId();
         }
@@ -222,7 +222,7 @@ public class AdmissionServiceImpl implements AdmissionService {
         Long effectiveAppointmentId = admission.getAppointmentId();
         if (request.appointmentId() != null) {
             if (effectiveAppointmentId == null || !request.appointmentId().equals(effectiveAppointmentId)) {
-                scheduling.requireForAdmission(request.appointmentId(), admission.getPetId(), admission.getClientId());
+                scheduling.requireAdmittable(request.appointmentId(), admission.getPetId(), admission.getClientId());
             }
             effectiveAppointmentId = request.appointmentId();
         }
@@ -308,7 +308,7 @@ public class AdmissionServiceImpl implements AdmissionService {
             throw new BusinessRuleException(AdmissionError.APPOINTMENT_REQUIRED);
         }
 
-        var appointment = scheduling.requireForAdmission(appointmentId, admission.getPetId(), admission.getClientId());
+        var appointment = scheduling.requireAdmittable(appointmentId, admission.getPetId(), admission.getClientId());
 
         admission.register(
                 requireStatus(AdmissionStatus.REGISTERED), currentUser.findId().orElse(null));

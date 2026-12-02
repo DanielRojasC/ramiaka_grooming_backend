@@ -2,6 +2,8 @@ package com.ramiaka.grooming.grooming.repository.session;
 
 import com.ramiaka.grooming.grooming.model.session.GroomingSession;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -12,6 +14,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface GroomingSessionRepository extends JpaRepository<GroomingSession, Long> {
+
+    @Query("select s.id as id, s.admissionId as admissionId from GroomingSession s where s.id in :ids")
+    List<SessionAdmissionIdRow> findAdmissionIdsByIds(@Param("ids") Collection<Long> ids);
 
     boolean existsByAppointmentId(long appointmentId);
 

@@ -31,13 +31,20 @@ import com.ramiaka.grooming.shared.error.exception.BusinessRuleException;
 import com.ramiaka.grooming.shared.error.exception.NotFoundException;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
 public class CatalogServiceImpl implements CatalogService {
+
+    /** Read-mostly catalogs; no write APIs today — in-process cache, process lifetime. */
+    private final ConcurrentHashMap<String, Object> listCache = new ConcurrentHashMap<>();
 
     private final DocumentTypeRepository documentTypes;
     private final SpeciesRepository species;
@@ -80,73 +87,99 @@ public class CatalogServiceImpl implements CatalogService {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<DocumentTypeResponse> listDocumentTypes() {
-        return documentTypes.findByActiveTrue().stream()
+        return cachedList("documentTypes", () -> documentTypes.findByActiveTrue().stream()
                 .map(DocumentTypeResponse::from)
-                .toList();
+                .toList());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<SpeciesResponse> listSpecies() {
-        return species.findByActiveTrue().stream().map(SpeciesResponse::from).toList();
+        return cachedList("species", () -> species.findByActiveTrue().stream()
+                .map(SpeciesResponse::from)
+                .toList());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<BreedResponse> listBreeds(long speciesId) {
         if (!species.existsById(speciesId)) {
             throw new NotFoundException(CatalogError.SPECIES_NOT_FOUND);
         }
-        return breeds.findBySpeciesIdAndActiveTrue(speciesId).stream()
+        return cachedList("breeds:" + speciesId, () -> breeds.findBySpeciesIdAndActiveTrue(speciesId).stream()
                 .map(BreedResponse::from)
-                .toList();
+                .toList());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<PetSizeResponse> listPetSizes() {
-        return petSizes.findByActiveTrue().stream().map(PetSizeResponse::from).toList();
+        return cachedList("petSizes", () -> petSizes.findByActiveTrue().stream()
+                .map(PetSizeResponse::from)
+                .toList());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<CoatTypeResponse> listCoatTypes() {
-        return coatTypes.findByActiveTrue().stream().map(CoatTypeResponse::from).toList();
+        return cachedList("coatTypes", () -> coatTypes.findByActiveTrue().stream()
+                .map(CoatTypeResponse::from)
+                .toList());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<SexResponse> listSexes() {
-        return sexes.findByActiveTrue().stream().map(SexResponse::from).toList();
+        return cachedList(
+                "sexes",
+                () -> sexes.findByActiveTrue().stream().map(SexResponse::from).toList());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<AgeUnitResponse> listAgeUnits() {
-        return ageUnits.findByActiveTrue().stream().map(AgeUnitResponse::from).toList();
+        return cachedList("ageUnits", () -> ageUnits.findByActiveTrue().stream()
+                .map(AgeUnitResponse::from)
+                .toList());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<TriageDecisionResponse> listTriageDecisions() {
-        return triageDecisions.findByActiveTrueOrderByIdAsc().stream()
+        return cachedList("triageDecisions", () -> triageDecisions.findByActiveTrueOrderByIdAsc().stream()
                 .map(TriageDecisionResponse::from)
-                .toList();
+                .toList());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<ServiceCategoryResponse> listServiceCategories() {
-        return offeringCategories.findByActiveTrueOrderByIdAsc().stream()
+        return cachedList("serviceCategories", () -> offeringCategories.findByActiveTrueOrderByIdAsc().stream()
                 .map(ServiceCategoryResponse::from)
-                .toList();
+                .toList());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<CareRecommendationResponse> listCareRecommendations() {
-        return careRecommendations.findByActiveTrueOrderByIdAsc().stream()
+        return cachedList("careRecommendations", () -> careRecommendations.findByActiveTrueOrderByIdAsc().stream()
                 .map(CareRecommendationResponse::from)
-                .toList();
+                .toList());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<CancellationReasonResponse> listCancellationReasons() {
-        return cancellationReasons.findByActiveTrueOrderByIdAsc().stream()
+        return cachedList("cancellationReasons", () -> cancellationReasons.findByActiveTrueOrderByIdAsc().stream()
                 .map(CancellationReasonResponse::from)
-                .toList();
+                .toList());
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> List<T> cachedList(String key, Supplier<List<T>> loader) {
+        return (List<T>) listCache.computeIfAbsent(key, ignored -> loader.get());
     }
 
     @Override
@@ -166,6 +199,17 @@ public class CatalogServiceImpl implements CatalogService {
                 .findById(categoryId)
                 .map(category ->
                         new OfferingCategorySnapshot(category.getId(), category.getName(), category.isActive()));
+    }
+
+    @Override
+    public Map<Long, OfferingCategorySnapshot> findCategoriesByIds(Collection<Long> categoryIds) {
+        if (categoryIds == null || categoryIds.isEmpty()) {
+            return Map.of();
+        }
+        return offeringCategories.findAllById(categoryIds).stream()
+                .map(category ->
+                        new OfferingCategorySnapshot(category.getId(), category.getName(), category.isActive()))
+                .collect(Collectors.toMap(OfferingCategorySnapshot::id, c -> c, (a, b) -> a));
     }
 
     @Override

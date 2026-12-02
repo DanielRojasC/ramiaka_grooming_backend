@@ -34,7 +34,6 @@ import com.ramiaka.grooming.shared.security.CurrentUser;
 import com.ramiaka.grooming.shared.web.PageRequests;
 import com.ramiaka.grooming.shared.web.VersionParam;
 import java.time.Clock;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -156,11 +155,9 @@ public class DischargeServiceImpl implements DischargeService {
         var clientIds = petMap.values().stream().map(PetSnapshot::clientId).collect(Collectors.toSet());
         var clientMap = clients.findContactsByIds(clientIds);
 
-        var admissionBySession = new HashMap<Long, Long>();
-        for (var discharge : page.getContent()) {
-            admissionBySession.computeIfAbsent(discharge.getGroomingSessionId(), id -> grooming.requireSession(id)
-                    .admissionId());
-        }
+        var sessionIds =
+                page.getContent().stream().map(Discharge::getGroomingSessionId).collect(Collectors.toSet());
+        var admissionBySession = grooming.admissionIdsBySessionIds(sessionIds);
 
         return page.map(discharge -> {
             var pet = petMap.get(discharge.getPetId());

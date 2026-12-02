@@ -6,6 +6,14 @@ public interface SchedulingApi {
 
     AppointmentSnapshot requireForAdmission(long appointmentId, long petId, long clientId);
 
+    /**
+     * Appointment eligible to open a new admission: {@code NOT_STARTED} only.
+     *
+     * @throws com.ramiaka.grooming.shared.error.exception.BusinessRuleException when missing, pet/client
+     *     mismatch, or status is not {@code NOT_STARTED}
+     */
+    AppointmentSnapshot requireAdmittable(long appointmentId, long petId, long clientId);
+
     void markInProgress(long appointmentId);
 
     /**

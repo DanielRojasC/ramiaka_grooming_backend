@@ -147,6 +147,9 @@ public class Appointment extends BaseEntity {
     }
 
     public void markInProgress(Status inProgressStatus) {
+        if (apiStatus() != AppointmentStatus.NOT_STARTED) {
+            throw new BusinessRuleException(SchedulingError.INVALID_STATUS_TRANSITION);
+        }
         this.status = inProgressStatus;
     }
 
@@ -169,8 +172,12 @@ public class Appointment extends BaseEntity {
 
     /** @return {@code true} if the status changed to completed. */
     public boolean markCompleted(Status completedStatus) {
-        if (status != null && Objects.equals(status.getId(), completedStatus.getId())) {
+        var current = apiStatus();
+        if (current == AppointmentStatus.COMPLETED) {
             return false;
+        }
+        if (current != AppointmentStatus.IN_PROGRESS) {
+            throw new BusinessRuleException(SchedulingError.INVALID_STATUS_TRANSITION);
         }
         this.status = completedStatus;
         return true;
