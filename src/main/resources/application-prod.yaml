@@ -3,7 +3,7 @@ server:
   request:
     header:
       forwarded:
-        strategy: native
+        strategy: WEB_SERVER
 
 spring:
   datasource:
