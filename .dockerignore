@@ -1,0 +1,17 @@
+.git
+.github
+.idea
+.vscode
+*.iml
+.env
+.env.*
+!.env.example
+uploads/
+target/
+docs/
+**/*Test.java
+**/*IT.java
+**/src/test/
+README.md
+*.md
+.DS_Store

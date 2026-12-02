@@ -1,0 +1,27 @@
+[Unit]
+Description=Ramiaka Grooming API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ramiaka
+Group=ramiaka
+WorkingDirectory=/opt/ramiaka
+EnvironmentFile=/etc/ramiaka/env
+# Fat JAR (recommended on Always Free Ampere). Install a JRE 25 aarch64 first.
+ExecStart=/usr/bin/java -XX:MaxRAMPercentage=75.0 -jar /opt/ramiaka/ramiaka-api.jar
+# Alternative — Docker (uncomment ExecStart below and comment the java line):
+# ExecStart=/usr/bin/docker run --rm --name ramiaka-api --env-file /etc/ramiaka/env --network host -v /var/lib/ramiaka/uploads:/var/lib/ramiaka/uploads ramiaka-api:latest
+Restart=always
+RestartSec=5
+SuccessExitStatus=143
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/ramiaka /opt/ramiaka
+
+[Install]
+WantedBy=multi-user.target

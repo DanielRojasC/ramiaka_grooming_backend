@@ -1,4 +1,4 @@
-# Production: structured ECS logs for aggregation; richer pool behind a TLS proxy.
+# Production / OCI staging (ADR 0016): structured ECS logs; reverse-proxy aware.
 server:
   request:
     header:
@@ -20,3 +20,12 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+management:
+  health:
+    # SMTP is optional on Always Free staging; avoid DOWN when mail is unset.
+    mail:
+      enabled: false
+  endpoint:
+    health:
+      show-details: never
