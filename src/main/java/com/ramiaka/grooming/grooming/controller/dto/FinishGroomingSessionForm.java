@@ -5,9 +5,9 @@ import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.multipart.MultipartFile;
 
-/** Multipart form for {@code POST /grooming-sessions/{id}/finish}. */
+/** Multipart form for {@code POST /grooming-sessions/{id}/finish}. {@code file} is optional. */
 public record FinishGroomingSessionForm(
-        MultipartFile file,
+        @Nullable MultipartFile file,
         @NotBlank String version,
         @Nullable Boolean completeRemainingSteps,
         @Size(max = 200) @Nullable String caption,

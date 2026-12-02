@@ -302,6 +302,7 @@ public class DischargeServiceImpl implements DischargeService {
                 discharge,
                 session.admissionId(),
                 pet != null ? pet.name() : "",
+                pet != null ? pet.profilePhotoUrl() : null,
                 clientId,
                 clientName(clientMap, clientId));
     }

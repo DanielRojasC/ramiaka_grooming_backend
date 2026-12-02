@@ -26,6 +26,7 @@ public class OpenSessionOnAdmissionRegistered {
 
     private static final String STATUS_NOT_STARTED = "SIN INICIAR";
     private static final String STATUS_FINISHED = "FINALIZADO";
+    private static final String STATUS_CANCELLED = "CANCELADO";
     private static final String ENTITY = "GroomingSession";
 
     private final GroomingSessionRepository sessions;
@@ -54,7 +55,7 @@ public class OpenSessionOnAdmissionRegistered {
                 || sessions.existsByAdmissionId(event.admissionId())) {
             throw new ConflictException(GroomingError.APPOINTMENT_HAS_SESSION);
         }
-        if (sessions.existsActiveForPet(event.petId(), STATUS_FINISHED)) {
+        if (sessions.existsActiveForPet(event.petId(), STATUS_FINISHED, STATUS_CANCELLED)) {
             throw new ConflictException(GroomingError.PET_HAS_ACTIVE_SESSION);
         }
 

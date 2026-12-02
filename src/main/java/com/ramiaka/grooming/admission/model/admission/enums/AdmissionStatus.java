@@ -6,7 +6,9 @@ import java.util.Locale;
 public enum AdmissionStatus {
     DRAFT("SIN INICIAR"),
     REGISTERED("EN PROGRESO"),
-    ACCEPTED("FINALIZADO");
+    ACCEPTED("FINALIZADO"),
+    /** Soft-void (ADR 0012); BD {@code CANCELADO}. */
+    VOIDED("CANCELADO");
 
     private final String dbName;
 

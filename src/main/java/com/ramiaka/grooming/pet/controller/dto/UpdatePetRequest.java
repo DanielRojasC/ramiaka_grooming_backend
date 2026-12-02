@@ -63,6 +63,8 @@ public record UpdatePetRequest(
         @Nullable String specialConditionsNotes,
         @Nullable DogSocialization dogSocialization,
         @Nullable String socializationNotes,
+        boolean allowPhotos,
+        @Nullable @Size(max = 360000) String profilePhotoUrl,
         @NotBlank String version) {
 
     @AssertTrue(message = "ageValue y ageUnitId deben ir ambos o ninguno")

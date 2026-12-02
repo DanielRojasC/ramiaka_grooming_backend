@@ -5,6 +5,7 @@ import com.ramiaka.grooming.audit.AuditRecorder;
 import com.ramiaka.grooming.catalog.CatalogApi;
 import com.ramiaka.grooming.catalog.OfferingCategorySnapshot;
 import com.ramiaka.grooming.catalog.OfferingStepSnapshot;
+import com.ramiaka.grooming.catalog.model.phototype.PhotoType;
 import com.ramiaka.grooming.catalog.repository.phototype.PhotoTypeRepository;
 import com.ramiaka.grooming.catalog.repository.status.StatusRepository;
 import com.ramiaka.grooming.client.ClientApi;
@@ -29,7 +30,6 @@ import com.ramiaka.grooming.pet.PetApi;
 import com.ramiaka.grooming.pet.PetSnapshot;
 import com.ramiaka.grooming.shared.error.enums.CommonError;
 import com.ramiaka.grooming.shared.error.exception.BusinessRuleException;
-import com.ramiaka.grooming.shared.error.exception.InvalidRequestException;
 import com.ramiaka.grooming.shared.error.exception.NotFoundException;
 import com.ramiaka.grooming.shared.idempotency.IdempotencyService;
 import com.ramiaka.grooming.shared.security.CurrentUser;
@@ -50,6 +50,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -63,6 +64,7 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
 
     private static final String STATUS_NOT_STARTED = "SIN INICIAR";
     private static final String STATUS_FINISHED = "FINALIZADO";
+    private static final String STATUS_CANCELLED = "CANCELADO";
     private static final String PHOTO_TYPE_AFTER = "DESPUES";
     private static final String ENTITY_ITEM = "SessionChecklistItem";
     private static final String ENTITY_SESSION = "GroomingSession";
@@ -119,7 +121,7 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
     @Transactional(readOnly = true)
     public Page<GroomingSessionSummaryResponse> list(boolean active, Pageable pageable) {
         var stablePage = PageRequests.withStableSort(pageable, DEFAULT_LIST_SORT, TEXT_SORTS);
-        var page = sessions.findByActive(active, STATUS_FINISHED, stablePage);
+        var page = sessions.findByActive(active, STATUS_FINISHED, STATUS_CANCELLED, stablePage);
         var content = page.getContent();
         if (content.isEmpty()) {
             return new PageImpl<>(List.of(), page.getPageable(), page.getTotalElements());
@@ -258,14 +260,15 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
         var fingerprint = new FinishFingerprint(
                 form.version(),
                 form.completeRemainingStepsOrDefault(),
-                sha256(fileBytes),
+                sha256(fileBytes == null ? new byte[0] : fileBytes),
                 form.caption() == null ? "" : form.caption(),
                 form.notes() == null ? "" : form.notes());
         return idempotency.execute(
                 FINISH_SCOPE + ":" + id, idempotencyKey, fingerprint, () -> executeFinish(id, form, fileBytes));
     }
 
-    private GroomingSessionDetailResponse executeFinish(Long id, FinishGroomingSessionForm form, byte[] fileBytes) {
+    private GroomingSessionDetailResponse executeFinish(
+            Long id, FinishGroomingSessionForm form, @Nullable byte[] fileBytes) {
         var expected = VersionParam.parse(form.version());
         var session = sessions.findByIdForUpdate(id)
                 .orElseThrow(() -> new NotFoundException(GroomingError.GROOMING_SESSION_NOT_FOUND));
@@ -279,10 +282,14 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
                 .orElseThrow(() -> new BusinessRuleException(GroomingError.CATALOG_ENTRY_NOT_FOUND));
         var pendingStatus = statuses.findByNameIgnoreCase(STATUS_NOT_STARTED)
                 .orElseThrow(() -> new BusinessRuleException(GroomingError.CATALOG_ENTRY_NOT_FOUND));
-        var afterType = photoTypes
-                .findByNameIgnoreCase(PHOTO_TYPE_AFTER)
-                .filter(type -> type.isActive())
-                .orElseThrow(() -> new BusinessRuleException(GroomingError.PHOTO_TYPE_NOT_FOUND));
+        boolean hasFile = fileBytes != null && fileBytes.length > 0;
+        @Nullable PhotoType afterType = null;
+        if (hasFile) {
+            afterType = photoTypes
+                    .findByNameIgnoreCase(PHOTO_TYPE_AFTER)
+                    .filter(type -> type.isActive())
+                    .orElseThrow(() -> new BusinessRuleException(GroomingError.PHOTO_TYPE_NOT_FOUND));
+        }
 
         var now = clock.instant();
         var items = checklistItems.findBySessionIdOrdered(session.getId());
@@ -308,31 +315,46 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
             }
         }
 
-        String storedPath = null;
+        @Nullable String storedPath = null;
         try {
-            var header = fileBytes.length >= 8 ? java.util.Arrays.copyOf(fileBytes, 8) : fileBytes;
-            LocalUploadStorage.requireJpegOrPng(header, form.file().getContentType());
-            var extension = LocalUploadStorage.extensionFor(header);
-            storedPath = uploads.store(
-                    "grooming-sessions/" + session.getId(), "after", extension, new ByteArrayInputStream(fileBytes));
+            if (hasFile) {
+                var bytes = Objects.requireNonNull(fileBytes);
+                var header = bytes.length >= 8 ? java.util.Arrays.copyOf(bytes, 8) : bytes;
+                LocalUploadStorage.requireJpegOrPng(header, declaredContentType(form.file()));
+                var extension = LocalUploadStorage.extensionFor(header);
+                storedPath = uploads.store(
+                        "grooming-sessions/" + session.getId(), "after", extension, new ByteArrayInputStream(bytes));
+            }
 
             session.finish(finishedStatus, now, form.notes());
-            var photo = SessionPhoto.after(
-                    session, afterType, storedPath, now, currentUser.findId().orElse(null), form.caption());
-            photos.save(photo);
+            @Nullable SessionPhoto photo = null;
+            if (storedPath != null) {
+                photo = SessionPhoto.after(
+                        session,
+                        Objects.requireNonNull(afterType),
+                        storedPath,
+                        now,
+                        currentUser.findId().orElse(null),
+                        form.caption());
+                photos.save(photo);
+            }
             sessions.flush();
             checklistItems.flush();
 
-            audit.record(
-                    AuditAction.UPDATED,
-                    ENTITY_SESSION,
-                    session.getId(),
-                    Map.of("status", STATUS_FINISHED, "photoUrl", storedPath));
-            audit.record(
-                    AuditAction.CREATED,
-                    ENTITY_PHOTO,
-                    photo.getId(),
-                    Map.of("sessionId", session.getId(), "photoType", PHOTO_TYPE_AFTER));
+            if (photo != null) {
+                audit.record(
+                        AuditAction.UPDATED,
+                        ENTITY_SESSION,
+                        session.getId(),
+                        Map.of("status", STATUS_FINISHED, "photoUrl", photo.getPhotoUrl()));
+                audit.record(
+                        AuditAction.CREATED,
+                        ENTITY_PHOTO,
+                        photo.getId(),
+                        Map.of("sessionId", session.getId(), "photoType", PHOTO_TYPE_AFTER));
+            } else {
+                audit.record(AuditAction.UPDATED, ENTITY_SESSION, session.getId(), Map.of("status", STATUS_FINISHED));
+            }
 
             return toDetail(session);
         } catch (RuntimeException | IOException ex) {
@@ -346,9 +368,13 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
         }
     }
 
-    private static byte[] readFileBytes(MultipartFile file) {
+    /**
+     * Returns image bytes when a non-empty file is attached. A missing part, a null file, an empty
+     * part, or zero bytes means the session finishes without a photo.
+     */
+    private static @Nullable byte[] readFileBytes(@Nullable MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new InvalidRequestException("file", "REQUIRED", "Debes adjuntar la fotografía después del servicio.");
+            return null;
         }
         if (file.getSize() > MAX_FILE_BYTES) {
             throw new BusinessRuleException(CommonError.FILE_TOO_LARGE);
@@ -356,8 +382,7 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
         try {
             var bytes = file.getBytes();
             if (bytes.length == 0) {
-                throw new InvalidRequestException(
-                        "file", "REQUIRED", "Debes adjuntar la fotografía después del servicio.");
+                return null;
             }
             if (bytes.length > MAX_FILE_BYTES) {
                 throw new BusinessRuleException(CommonError.FILE_TOO_LARGE);
@@ -366,6 +391,13 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
         } catch (IOException ex) {
             throw new BusinessRuleException(CommonError.INTERNAL_ERROR);
         }
+    }
+
+    private static String declaredContentType(@Nullable MultipartFile file) {
+        if (file == null || file.getContentType() == null) {
+            return "";
+        }
+        return file.getContentType();
     }
 
     private static String sha256(byte[] bytes) {
@@ -379,6 +411,7 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
     private GroomingSessionDetailResponse toDetail(GroomingSession session) {
         var pet = pets.findSnapshotsByIds(Set.of(session.getPetId())).get(session.getPetId());
         String petName = pet != null ? pet.name() : "";
+        @Nullable String profilePhotoUrl = pet != null ? pet.profilePhotoUrl() : null;
         long clientId = pet != null ? pet.clientId() : 0L;
         String clientName = "";
         if (clientId > 0) {
@@ -400,7 +433,8 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
                         SessionChecklistItemResponse.from(item, stepNames.getOrDefault(item.getServiceStepId(), "")))
                 .toList();
 
-        return GroomingSessionDetailResponse.from(session, petName, clientId, clientName, categoryName, checklist);
+        return GroomingSessionDetailResponse.from(
+                session, petName, profilePhotoUrl, clientId, clientName, categoryName, checklist);
     }
 
     private String stepName(long stepId) {

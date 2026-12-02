@@ -109,6 +109,8 @@ public class RegisterClientWithPetsServiceImpl implements RegisterClientWithPets
                 pet.specialConditionsNotes(),
                 pet.dogSocialization(),
                 pet.socializationNotes(),
+                pet.allowPhotos(),
+                pet.profilePhotoUrl(),
                 pet.notes());
     }
 }

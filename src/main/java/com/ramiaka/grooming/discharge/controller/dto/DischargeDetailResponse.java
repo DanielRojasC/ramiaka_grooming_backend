@@ -16,6 +16,7 @@ public record DischargeDetailResponse(
         Long appointmentId,
         Long petId,
         String petName,
+        @Nullable String profilePhotoUrl,
         Long clientId,
         String clientName,
         @Nullable Long stylistUserId,
@@ -47,7 +48,12 @@ public record DischargeDetailResponse(
         List<DischargeAction> allowedActions) {
 
     public static DischargeDetailResponse from(
-            Discharge discharge, long admissionId, String petName, long clientId, String clientName) {
+            Discharge discharge,
+            long admissionId,
+            String petName,
+            @Nullable String profilePhotoUrl,
+            long clientId,
+            String clientName) {
         var care = discharge.getCareRecommendation();
         return new DischargeDetailResponse(
                 discharge.getId(),
@@ -56,6 +62,7 @@ public record DischargeDetailResponse(
                 discharge.getAppointmentId(),
                 discharge.getPetId(),
                 petName,
+                profilePhotoUrl,
                 clientId,
                 clientName,
                 discharge.getStylistUserId(),

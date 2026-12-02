@@ -29,6 +29,11 @@ public final class AdmissionSpecifications {
                 predicates.add(cb.equal(
                         cb.lower(root.get("status").get("name")),
                         apiStatus.dbName().toLowerCase()));
+            } else {
+                // ALL excludes VOIDED/CANCELADO (ADR 0012); no VOIDED list filter in MVP.
+                predicates.add(cb.notEqual(
+                        cb.lower(root.get("status").get("name")),
+                        AdmissionStatus.VOIDED.dbName().toLowerCase()));
             }
             if (petId != null) {
                 predicates.add(cb.equal(root.get("petId"), petId));

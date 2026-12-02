@@ -6,7 +6,9 @@ import java.util.Locale;
 public enum GroomingSessionStatus {
     ADMITTED("SIN INICIAR"),
     IN_PROGRESS("EN PROGRESO"),
-    FINISHED("FINALIZADO");
+    FINISHED("FINALIZADO"),
+    /** Defensive mapping; void of REGISTERED deletes the row instead of leaving CANCELADO (ADR 0012). */
+    CANCELLED("CANCELADO");
 
     private final String dbName;
 

@@ -25,21 +25,32 @@ public interface GroomingSessionRepository extends JpaRepository<GroomingSession
             from GroomingSession s
             where s.petId = :petId
               and upper(s.status.name) <> upper(:finishedStatus)
+              and upper(s.status.name) <> upper(:cancelledStatus)
             """)
-    boolean existsActiveForPet(@Param("petId") long petId, @Param("finishedStatus") String finishedStatus);
+    boolean existsActiveForPet(
+            @Param("petId") long petId,
+            @Param("finishedStatus") String finishedStatus,
+            @Param("cancelledStatus") String cancelledStatus);
 
     @EntityGraph(attributePaths = "status")
     @Query(value = """
                     select s from GroomingSession s
-                    where (:active = true and upper(s.status.name) <> upper(:finishedStatus))
+                    where (:active = true
+                           and upper(s.status.name) <> upper(:finishedStatus)
+                           and upper(s.status.name) <> upper(:cancelledStatus))
                        or (:active = false and upper(s.status.name) = upper(:finishedStatus))
                     """, countQuery = """
                     select count(s) from GroomingSession s
-                    where (:active = true and upper(s.status.name) <> upper(:finishedStatus))
+                    where (:active = true
+                           and upper(s.status.name) <> upper(:finishedStatus)
+                           and upper(s.status.name) <> upper(:cancelledStatus))
                        or (:active = false and upper(s.status.name) = upper(:finishedStatus))
                     """)
     Page<GroomingSession> findByActive(
-            @Param("active") boolean active, @Param("finishedStatus") String finishedStatus, Pageable pageable);
+            @Param("active") boolean active,
+            @Param("finishedStatus") String finishedStatus,
+            @Param("cancelledStatus") String cancelledStatus,
+            Pageable pageable);
 
     @Query("""
             select s from GroomingSession s

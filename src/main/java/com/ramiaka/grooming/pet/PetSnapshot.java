@@ -8,4 +8,5 @@ public record PetSnapshot(
         String name,
         Long specieId,
         @Nullable Long breedId,
-        boolean active) {}
+        boolean active,
+        @Nullable String profilePhotoUrl) {}

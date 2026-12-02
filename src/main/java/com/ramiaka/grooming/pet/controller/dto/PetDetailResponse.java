@@ -65,6 +65,7 @@ public record PetDetailResponse(
         @Nullable String specialConditionsNotes,
         @Nullable DogSocialization dogSocialization,
         @Nullable String socializationNotes,
+        boolean allowPhotos,
         boolean active,
         String version) {
 
@@ -122,6 +123,7 @@ public record PetDetailResponse(
                 pet.getSpecialConditionsNotes(),
                 pet.getDogSocialization(),
                 pet.getSocializationNotes(),
+                pet.isAllowPhotos(),
                 pet.isActive(),
                 pet.versionToken());
     }

@@ -9,6 +9,7 @@ import com.ramiaka.grooming.admission.controller.dto.CreateAdmissionRequest;
 import com.ramiaka.grooming.admission.controller.dto.RegisterAdmissionRequest;
 import com.ramiaka.grooming.admission.controller.dto.UpdateAdmissionRequest;
 import com.ramiaka.grooming.admission.controller.dto.UpdateAssessmentRequest;
+import com.ramiaka.grooming.admission.controller.dto.VoidAdmissionRequest;
 import com.ramiaka.grooming.admission.model.admission.enums.AdmissionListStatus;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -29,6 +30,8 @@ public interface AdmissionService extends AdmissionApi {
     AdmissionDetailResponse register(Long id, RegisterAdmissionRequest request, UUID idempotencyKey);
 
     AdmissionDetailResponse accept(Long id, AcceptAdmissionRequest request, UUID idempotencyKey);
+
+    AdmissionDetailResponse voidAdmission(Long id, VoidAdmissionRequest request, UUID idempotencyKey);
 
     AssessmentDetailResponse getAssessment(Long id);
 

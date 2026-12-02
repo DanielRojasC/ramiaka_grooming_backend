@@ -3,6 +3,7 @@ package com.ramiaka.grooming.admission.service.impl;
 import com.ramiaka.grooming.admission.AdmissionAccepted;
 import com.ramiaka.grooming.admission.AdmissionDischargeContext;
 import com.ramiaka.grooming.admission.AdmissionRegistered;
+import com.ramiaka.grooming.admission.AdmissionVoided;
 import com.ramiaka.grooming.admission.controller.dto.AcceptAdmissionRequest;
 import com.ramiaka.grooming.admission.controller.dto.AdmissionDetailResponse;
 import com.ramiaka.grooming.admission.controller.dto.AdmissionSummaryResponse;
@@ -11,6 +12,7 @@ import com.ramiaka.grooming.admission.controller.dto.CreateAdmissionRequest;
 import com.ramiaka.grooming.admission.controller.dto.RegisterAdmissionRequest;
 import com.ramiaka.grooming.admission.controller.dto.UpdateAdmissionRequest;
 import com.ramiaka.grooming.admission.controller.dto.UpdateAssessmentRequest;
+import com.ramiaka.grooming.admission.controller.dto.VoidAdmissionRequest;
 import com.ramiaka.grooming.admission.exception.enums.AdmissionError;
 import com.ramiaka.grooming.admission.model.admission.Admission;
 import com.ramiaka.grooming.admission.model.admission.enums.AdmissionListStatus;
@@ -65,6 +67,7 @@ public class AdmissionServiceImpl implements AdmissionService {
     private static final String CREATE_SCOPE = "admission.create";
     private static final String REGISTER_SCOPE = "admission.register";
     private static final String ACCEPT_SCOPE = "admission.accept";
+    private static final String VOID_SCOPE = "admission.void";
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Order.desc("receivedAt"));
     private static final Set<String> TEXT_SORTS = Set.of();
 
@@ -389,6 +392,51 @@ public class AdmissionServiceImpl implements AdmissionService {
     }
 
     @Override
+    @Transactional
+    public AdmissionDetailResponse voidAdmission(Long id, VoidAdmissionRequest request, UUID idempotencyKey) {
+        return idempotency.execute(VOID_SCOPE + ":" + id, idempotencyKey, request, () -> doVoid(id, request));
+    }
+
+    private AdmissionDetailResponse doVoid(Long id, VoidAdmissionRequest request) {
+        var expected = VersionParam.parse(request.version());
+        var admission = admissions
+                .findByIdForUpdate(id)
+                .orElseThrow(() -> new NotFoundException(AdmissionError.ADMISSION_NOT_FOUND));
+
+        // Already VOIDED: idempotent 200; skip version conflict (ADR 0012 / contract).
+        if (admission.apiStatus() == AdmissionStatus.VOIDED) {
+            return toDetail(admission, Map.of(), Map.of(), null, null);
+        }
+
+        admission.verifyVersion(expected);
+        var from = admission.apiStatus();
+        var sessionIdBefore = findGroomingSessionId(admission.getId());
+        admission.voidAdmission(requireStatus(AdmissionStatus.VOIDED));
+        admissions.flush();
+
+        var voidedAt = clock.instant();
+        events.publishEvent(new AdmissionVoided(
+                admission.getId(), admission.getPetId(), admission.getAppointmentId(), sessionIdBefore, voidedAt));
+
+        if (from == AdmissionStatus.REGISTERED && admission.getAppointmentId() != null) {
+            scheduling.revertToNotStarted(admission.getAppointmentId());
+        }
+
+        var metadata = new HashMap<String, Object>();
+        metadata.put("from", from.name());
+        metadata.put("to", AdmissionStatus.VOIDED.name());
+        if (admission.getAppointmentId() != null) {
+            metadata.put("appointmentId", admission.getAppointmentId());
+        }
+        if (sessionIdBefore != null) {
+            metadata.put("groomingSessionId", sessionIdBefore);
+        }
+        audit.record(AuditAction.VOIDED, ENTITY, admission.getId(), metadata);
+
+        return toDetail(admission, Map.of(), Map.of(), null, null);
+    }
+
+    @Override
     public AssessmentDetailResponse getAssessment(Long id) {
         return AssessmentDetailResponse.from(requireAdmission(id));
     }
@@ -469,7 +517,9 @@ public class AdmissionServiceImpl implements AdmissionService {
     }
 
     private Admission requireAdmission(Long id) {
-        return admissions.findById(id).orElseThrow(() -> new NotFoundException(AdmissionError.ADMISSION_NOT_FOUND));
+        return admissions
+                .findByIdWithGraph(id)
+                .orElseThrow(() -> new NotFoundException(AdmissionError.ADMISSION_NOT_FOUND));
     }
 
     private Status requireStatus(AdmissionStatus apiStatus) {
@@ -496,7 +546,8 @@ public class AdmissionServiceImpl implements AdmissionService {
     }
 
     private void assertNoActiveAdmission(Long petId, @Nullable Long excludeId) {
-        if (admissions.existsActiveForPet(petId, AdmissionStatus.ACCEPTED.dbName(), excludeId)) {
+        if (admissions.existsActiveForPet(
+                petId, AdmissionStatus.ACCEPTED.dbName(), AdmissionStatus.VOIDED.dbName(), excludeId)) {
             throw new ConflictException(AdmissionError.PET_HAS_ACTIVE_SESSION);
         }
     }
@@ -542,13 +593,16 @@ public class AdmissionServiceImpl implements AdmissionService {
         }
 
         Long groomingSessionId = groomingSessionIdOverride;
-        if (groomingSessionId == null && admission.apiStatus() != AdmissionStatus.DRAFT) {
+        if (groomingSessionId == null
+                && (admission.apiStatus() == AdmissionStatus.REGISTERED
+                        || admission.apiStatus() == AdmissionStatus.ACCEPTED)) {
             groomingSessionId = findGroomingSessionId(admission.getId());
         }
 
         return AdmissionDetailResponse.from(
                 admission,
                 petName(petMap, admission.getPetId()),
+                profilePhotoUrl(petMap, admission.getPetId()),
                 clientName(clientMap, admission.getClientId()),
                 serviceCategoryId,
                 groomingSessionId);
@@ -557,6 +611,11 @@ public class AdmissionServiceImpl implements AdmissionService {
     private static String petName(Map<Long, PetSnapshot> pets, Long petId) {
         var pet = pets.get(petId);
         return pet != null ? pet.name() : "";
+    }
+
+    private static @Nullable String profilePhotoUrl(Map<Long, PetSnapshot> pets, Long petId) {
+        var pet = pets.get(petId);
+        return pet != null ? pet.profilePhotoUrl() : null;
     }
 
     private static String clientName(Map<Long, ClientContact> clients, Long clientId) {

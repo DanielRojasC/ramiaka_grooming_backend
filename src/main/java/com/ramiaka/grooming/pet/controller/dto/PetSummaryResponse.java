@@ -18,6 +18,7 @@ public record PetSummaryResponse(
         boolean hasBittenBefore,
         boolean requiresMuzzle,
         boolean active,
+        @Nullable String profilePhotoUrl,
         String version) {
 
     public static PetSummaryResponse from(Pet pet, ClientContact owner) {
@@ -35,6 +36,7 @@ public record PetSummaryResponse(
                 pet.isHasBittenBefore(),
                 pet.isRequiresMuzzle(),
                 pet.isActive(),
+                pet.getProfilePhotoUrl(),
                 pet.versionToken());
     }
 }

@@ -138,6 +138,17 @@ public class SchedulingServiceImpl implements SchedulingService {
 
     @Override
     @Transactional
+    public void revertToNotStarted(long appointmentId) {
+        var appointment = appointments
+                .findById(appointmentId)
+                .orElseThrow(() -> new BusinessRuleException(SchedulingError.APPOINTMENT_NOT_FOUND));
+        if (appointment.revertToNotStarted(requireStatus(STATUS_NOT_STARTED))) {
+            appointments.flush();
+        }
+    }
+
+    @Override
+    @Transactional
     public void complete(long appointmentId) {
         var appointment = appointments
                 .findById(appointmentId)

@@ -57,4 +57,6 @@ public record NewPetCommand(
         @Nullable String specialConditionsNotes,
         @Nullable DogSocialization dogSocialization,
         @Nullable String socializationNotes,
+        boolean allowPhotos,
+        @Nullable String profilePhotoUrl,
         @Nullable String notes) {}

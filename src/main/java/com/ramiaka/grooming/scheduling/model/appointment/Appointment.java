@@ -147,6 +147,23 @@ public class Appointment extends BaseEntity {
         this.status = inProgressStatus;
     }
 
+    /**
+     * Reverts {@code IN_PROGRESS} → {@code NOT_STARTED}. Idempotent if already not started.
+     *
+     * @return {@code true} if the status changed
+     */
+    public boolean revertToNotStarted(Status notStartedStatus) {
+        var current = apiStatus();
+        if (current == AppointmentStatus.NOT_STARTED) {
+            return false;
+        }
+        if (current != AppointmentStatus.IN_PROGRESS) {
+            throw new BusinessRuleException(SchedulingError.INVALID_STATUS_TRANSITION);
+        }
+        this.status = notStartedStatus;
+        return true;
+    }
+
     /** @return {@code true} if the status changed to completed. */
     public boolean markCompleted(Status completedStatus) {
         if (status != null && Objects.equals(status.getId(), completedStatus.getId())) {

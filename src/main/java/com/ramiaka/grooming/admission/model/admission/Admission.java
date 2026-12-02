@@ -237,10 +237,34 @@ public class Admission extends BaseEntity {
 
     public Set<AdmissionAction> allowedActions() {
         return switch (apiStatus()) {
-            case DRAFT -> EnumSet.of(AdmissionAction.UPDATE, AdmissionAction.REGISTER);
-            case REGISTERED -> EnumSet.of(AdmissionAction.ACCEPT);
-            case ACCEPTED -> EnumSet.noneOf(AdmissionAction.class);
+            case DRAFT -> EnumSet.of(AdmissionAction.UPDATE, AdmissionAction.REGISTER, AdmissionAction.VOID);
+            case REGISTERED -> EnumSet.of(AdmissionAction.ACCEPT, AdmissionAction.VOID);
+            case ACCEPTED, VOIDED -> EnumSet.noneOf(AdmissionAction.class);
         };
+    }
+
+    /**
+     * Soft-void (ADR 0012). Already {@code VOIDED} is a no-op ({@code false}).
+     * {@code ACCEPTED} is blocked with a contextual {@code INVALID_STATUS_TRANSITION} detail.
+     *
+     * @return {@code true} if the status changed to voided
+     */
+    public boolean voidAdmission(Status voidedStatus) {
+        var current = apiStatus();
+        if (current == AdmissionStatus.VOIDED) {
+            return false;
+        }
+        if (current == AdmissionStatus.ACCEPTED) {
+            throw BusinessRuleException.withDetail(
+                    AdmissionError.INVALID_STATUS_TRANSITION,
+                    "No se puede anular un ingreso ya aceptado. Si la atención o el egreso están en"
+                            + " curso, ciérralos por su flujo o usa una corrección de ingreso.");
+        }
+        if (current != AdmissionStatus.DRAFT && current != AdmissionStatus.REGISTERED) {
+            throw new BusinessRuleException(AdmissionError.INVALID_STATUS_TRANSITION);
+        }
+        this.status = voidedStatus;
+        return true;
     }
 
     public void requireDraft() {

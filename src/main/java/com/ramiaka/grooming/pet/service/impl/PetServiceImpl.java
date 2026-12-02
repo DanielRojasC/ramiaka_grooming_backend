@@ -277,6 +277,8 @@ public class PetServiceImpl implements PetService {
                 command.specialConditionsNotes(),
                 command.dogSocialization(),
                 command.socializationNotes(),
+                command.allowPhotos(),
+                command.profilePhotoUrl(),
                 command.notes());
     }
 
@@ -334,6 +336,8 @@ public class PetServiceImpl implements PetService {
                 request.specialConditionsNotes(),
                 request.dogSocialization(),
                 request.socializationNotes(),
+                request.allowPhotos(),
+                request.profilePhotoUrl(),
                 request.notes());
     }
 
@@ -399,6 +403,12 @@ public class PetServiceImpl implements PetService {
 
     private static PetSnapshot toSnapshot(Pet pet) {
         return new PetSnapshot(
-                pet.getId(), pet.getClientId(), pet.getName(), pet.getSpecieId(), pet.getBreedId(), pet.isActive());
+                pet.getId(),
+                pet.getClientId(),
+                pet.getName(),
+                pet.getSpecieId(),
+                pet.getBreedId(),
+                pet.isActive(),
+                pet.getProfilePhotoUrl());
     }
 }

@@ -200,6 +200,9 @@ public class Pet extends BaseEntity {
     @Column(name = "socialization_notes", columnDefinition = "text")
     private @Nullable String socializationNotes;
 
+    @Column(name = "allow_photos", nullable = false)
+    private boolean allowPhotos;
+
     protected Pet() {
         this.clientId = 0L;
         this.name = "";
@@ -222,6 +225,7 @@ public class Pet extends BaseEntity {
         this.hasHeartCondition = false;
         this.dogAggressive = false;
         this.separationAnxiety = false;
+        this.allowPhotos = false;
     }
 
     private Pet(Long clientId, Species species, Editable editable) {
@@ -237,8 +241,8 @@ public class Pet extends BaseEntity {
     }
 
     /**
-     * Replaces every editable field (optional {@code null}/blank values clear the stored one). {@code clientId},
-     * {@code active} and {@code profilePhotoUrl} are untouched.
+     * Replaces every editable field (optional {@code null}/blank values clear the stored one). {@code clientId} and
+     * {@code active} are untouched.
      *
      * @return the names of the fields whose value actually changed (empty when nothing changed)
      */
@@ -502,6 +506,10 @@ public class Pet extends BaseEntity {
         return socializationNotes;
     }
 
+    public boolean isAllowPhotos() {
+        return allowPhotos;
+    }
+
     private Set<String> diff(Species newSpecies, Editable editable) {
         var normalized = editable.normalized();
         var changed = new LinkedHashSet<String>();
@@ -649,6 +657,12 @@ public class Pet extends BaseEntity {
         if (!Objects.equals(this.socializationNotes, normalized.socializationNotes())) {
             changed.add("socializationNotes");
         }
+        if (this.allowPhotos != normalized.allowPhotos()) {
+            changed.add("allowPhotos");
+        }
+        if (!Objects.equals(this.profilePhotoUrl, normalized.profilePhotoUrl())) {
+            changed.add("profilePhotoUrl");
+        }
         return changed;
     }
 
@@ -701,6 +715,8 @@ public class Pet extends BaseEntity {
         this.specialConditionsNotes = normalized.specialConditionsNotes();
         this.dogSocialization = normalized.dogSocialization();
         this.socializationNotes = normalized.socializationNotes();
+        this.allowPhotos = normalized.allowPhotos();
+        this.profilePhotoUrl = normalized.profilePhotoUrl();
     }
 
     private static @Nullable Long idOf(@Nullable Object catalog) {
@@ -742,7 +758,7 @@ public class Pet extends BaseEntity {
         return stripped;
     }
 
-    /** Editable pet profile (everything except {@code clientId}, {@code active}, {@code profilePhotoUrl}). */
+    /** Editable pet profile (everything except {@code clientId} and {@code active}). */
     public record Editable(
             String name,
             @Nullable Breed breed,
@@ -790,6 +806,8 @@ public class Pet extends BaseEntity {
             @Nullable String specialConditionsNotes,
             @Nullable DogSocialization dogSocialization,
             @Nullable String socializationNotes,
+            boolean allowPhotos,
+            @Nullable String profilePhotoUrl,
             @Nullable String notes) {
 
         Editable normalized() {
@@ -841,6 +859,8 @@ public class Pet extends BaseEntity {
                     blankToNull(specialConditionsNotes, Integer.MAX_VALUE),
                     dogSocialization,
                     blankToNull(socializationNotes, Integer.MAX_VALUE),
+                    allowPhotos,
+                    PetProfilePhoto.normalize(profilePhotoUrl),
                     blankToNull(notes, Integer.MAX_VALUE));
         }
     }

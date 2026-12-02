@@ -12,7 +12,16 @@ public abstract sealed class ApiException extends RuntimeException
     private final ErrorCode errorCode;
 
     protected ApiException(ErrorCode errorCode, Object... args) {
-        super(errorCode.message().formatted(args));
+        super(args.length == 0 ? errorCode.message() : errorCode.message().formatted(args));
+        this.errorCode = errorCode;
+    }
+
+    /**
+     * Keeps {@code errorCode} for Problem Details {@code code}/status while using a contextual
+     * detail (e.g. ACCEPTED void blocked).
+     */
+    protected ApiException(ErrorCode errorCode, String detail) {
+        super(detail);
         this.errorCode = errorCode;
     }
 

@@ -19,6 +19,7 @@ public record AdmissionDetailResponse(
         String clientName,
         Long petId,
         String petName,
+        @Nullable String profilePhotoUrl,
         @Nullable Long appointmentId,
         @Nullable Long serviceCategoryId,
         @Nullable Long groomingSessionId,
@@ -82,6 +83,7 @@ public record AdmissionDetailResponse(
     public static AdmissionDetailResponse from(
             Admission admission,
             String petName,
+            @Nullable String profilePhotoUrl,
             String clientName,
             @Nullable Long serviceCategoryId,
             @Nullable Long groomingSessionId) {
@@ -93,6 +95,7 @@ public record AdmissionDetailResponse(
                 clientName,
                 admission.getPetId(),
                 petName,
+                profilePhotoUrl,
                 admission.getAppointmentId(),
                 serviceCategoryId,
                 groomingSessionId,

@@ -66,7 +66,7 @@ public class GroomingSessionController {
     }
 
     @PostMapping(path = "/{id}/finish", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Finaliza la sesión, completa pasos pendientes y adjunta foto después")
+    @Operation(summary = "Finaliza la sesión y completa pasos pendientes; la foto después es opcional")
     public GroomingSessionDetailResponse finish(
             @PathVariable Long id,
             @Valid @ModelAttribute FinishGroomingSessionForm form,

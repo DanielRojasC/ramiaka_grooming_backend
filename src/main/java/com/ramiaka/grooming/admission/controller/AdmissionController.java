@@ -8,6 +8,7 @@ import com.ramiaka.grooming.admission.controller.dto.CreateAdmissionRequest;
 import com.ramiaka.grooming.admission.controller.dto.RegisterAdmissionRequest;
 import com.ramiaka.grooming.admission.controller.dto.UpdateAdmissionRequest;
 import com.ramiaka.grooming.admission.controller.dto.UpdateAssessmentRequest;
+import com.ramiaka.grooming.admission.controller.dto.VoidAdmissionRequest;
 import com.ramiaka.grooming.admission.model.admission.enums.AdmissionListStatus;
 import com.ramiaka.grooming.admission.service.AdmissionService;
 import com.ramiaka.grooming.shared.web.ApiHeaders;
@@ -97,6 +98,15 @@ public class AdmissionController {
             @Valid @RequestBody AcceptAdmissionRequest request,
             @RequestHeader(ApiHeaders.IDEMPOTENCY_KEY) UUID idempotencyKey) {
         return admissions.accept(id, request, idempotencyKey);
+    }
+
+    @PostMapping("/{id}/void")
+    @Operation(summary = "Anula un ingreso (DRAFT|REGISTERED → VOIDED)")
+    public AdmissionDetailResponse voidAdmission(
+            @PathVariable Long id,
+            @Valid @RequestBody VoidAdmissionRequest request,
+            @RequestHeader(ApiHeaders.IDEMPOTENCY_KEY) UUID idempotencyKey) {
+        return admissions.voidAdmission(id, request, idempotencyKey);
     }
 
     @GetMapping("/{id}/assessment")

@@ -12,6 +12,7 @@ public record GroomingSessionDetailResponse(
         Long appointmentId,
         Long petId,
         String petName,
+        @Nullable String profilePhotoUrl,
         Long clientId,
         String clientName,
         Long serviceCategoryId,
@@ -28,6 +29,7 @@ public record GroomingSessionDetailResponse(
     public static GroomingSessionDetailResponse from(
             GroomingSession session,
             String petName,
+            @Nullable String profilePhotoUrl,
             long clientId,
             String clientName,
             @Nullable String serviceCategoryName,
@@ -38,6 +40,7 @@ public record GroomingSessionDetailResponse(
                 session.getAppointmentId(),
                 session.getPetId(),
                 petName,
+                profilePhotoUrl,
                 clientId,
                 clientName,
                 session.getServiceCategoryId(),
