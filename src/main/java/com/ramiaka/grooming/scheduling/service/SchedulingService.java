@@ -7,6 +7,7 @@ import com.ramiaka.grooming.scheduling.controller.dto.CancelAppointmentRequest;
 import com.ramiaka.grooming.scheduling.controller.dto.CreateAppointmentRequest;
 import com.ramiaka.grooming.scheduling.controller.dto.NoShowAppointmentRequest;
 import com.ramiaka.grooming.scheduling.controller.dto.UpdateAppointmentRequest;
+import com.ramiaka.grooming.scheduling.controller.dto.VoidAppointmentRequest;
 import com.ramiaka.grooming.scheduling.model.appointment.enums.AppointmentListStatus;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -33,4 +34,6 @@ public interface SchedulingService extends SchedulingApi {
     AppointmentDetailResponse cancel(long id, CancelAppointmentRequest request);
 
     AppointmentDetailResponse markNoShow(long id, NoShowAppointmentRequest request);
+
+    AppointmentDetailResponse voidAppointment(long id, VoidAppointmentRequest request);
 }

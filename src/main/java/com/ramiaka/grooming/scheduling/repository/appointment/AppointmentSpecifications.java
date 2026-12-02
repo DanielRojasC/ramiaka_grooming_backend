@@ -6,6 +6,7 @@ import com.ramiaka.grooming.scheduling.model.appointment.enums.AppointmentStatus
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -24,11 +25,23 @@ public final class AppointmentSpecifications {
             var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
             predicates.add(cb.greaterThanOrEqualTo(root.get("scheduledDate"), dateFrom));
             predicates.add(cb.lessThanOrEqualTo(root.get("scheduledDate"), dateTo));
-            if (statusFilter != AppointmentListStatus.ALL) {
-                var apiStatus = AppointmentStatus.valueOf(statusFilter.name());
-                predicates.add(cb.equal(
-                        cb.lower(root.get("status").get("name")),
-                        apiStatus.dbName().toLowerCase()));
+            var statusName = cb.lower(root.get("status").get("name"));
+            switch (statusFilter) {
+                case ACTIVE ->
+                    predicates.add(cb.or(
+                            cb.equal(
+                                    statusName,
+                                    AppointmentStatus.NOT_STARTED.dbName().toLowerCase(Locale.ROOT)),
+                            cb.equal(
+                                    statusName,
+                                    AppointmentStatus.IN_PROGRESS.dbName().toLowerCase(Locale.ROOT))));
+                case ALL ->
+                    predicates.add(cb.notEqual(
+                            statusName, AppointmentStatus.VOIDED.dbName().toLowerCase(Locale.ROOT)));
+                default -> {
+                    var apiStatus = AppointmentStatus.valueOf(statusFilter.name());
+                    predicates.add(cb.equal(statusName, apiStatus.dbName().toLowerCase(Locale.ROOT)));
+                }
             }
             if (serviceCategoryId != null) {
                 predicates.add(cb.equal(root.get("serviceCategoryId"), serviceCategoryId));

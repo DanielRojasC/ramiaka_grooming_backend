@@ -6,6 +6,7 @@ import com.ramiaka.grooming.scheduling.controller.dto.CancelAppointmentRequest;
 import com.ramiaka.grooming.scheduling.controller.dto.CreateAppointmentRequest;
 import com.ramiaka.grooming.scheduling.controller.dto.NoShowAppointmentRequest;
 import com.ramiaka.grooming.scheduling.controller.dto.UpdateAppointmentRequest;
+import com.ramiaka.grooming.scheduling.controller.dto.VoidAppointmentRequest;
 import com.ramiaka.grooming.scheduling.model.appointment.enums.AppointmentListStatus;
 import com.ramiaka.grooming.scheduling.service.SchedulingService;
 import com.ramiaka.grooming.shared.web.ApiHeaders;
@@ -54,7 +55,7 @@ public class AppointmentController {
     public PagedModel<AppointmentSummaryResponse> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate dateTo,
-            @RequestParam(defaultValue = "ALL") AppointmentListStatus status,
+            @RequestParam(defaultValue = "ACTIVE") AppointmentListStatus status,
             @RequestParam(required = false) @Nullable String q,
             @RequestParam(required = false) @Nullable Long serviceCategoryId,
             @ParameterObject
@@ -101,5 +102,12 @@ public class AppointmentController {
     public AppointmentDetailResponse noShow(
             @PathVariable Long id, @Valid @RequestBody NoShowAppointmentRequest request) {
         return scheduling.markNoShow(id, request);
+    }
+
+    @PostMapping("/{id}/void")
+    @Operation(summary = "Elimina (soft-void) una cita cancelada o no asistió")
+    public AppointmentDetailResponse voidAppointment(
+            @PathVariable Long id, @Valid @RequestBody VoidAppointmentRequest request) {
+        return scheduling.voidAppointment(id, request);
     }
 }

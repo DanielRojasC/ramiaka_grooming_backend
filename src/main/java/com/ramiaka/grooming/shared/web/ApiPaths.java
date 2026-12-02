@@ -13,6 +13,7 @@ public final class ApiPaths {
     public static final String ADMISSIONS = API_V1 + "/admissions";
     public static final String GROOMING_SESSIONS = API_V1 + "/grooming-sessions";
     public static final String DISCHARGES = API_V1 + "/discharges";
+    public static final String GOOGLE_CALENDAR = API_V1 + "/integrations/google-calendar";
 
     private ApiPaths() {}
 }

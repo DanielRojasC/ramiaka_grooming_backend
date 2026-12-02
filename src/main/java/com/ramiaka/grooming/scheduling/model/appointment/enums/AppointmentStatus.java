@@ -11,7 +11,9 @@ public enum AppointmentStatus {
     IN_PROGRESS("EN PROGRESO"),
     COMPLETED("FINALIZADO"),
     CANCELLED("CANCELADO"),
-    NO_SHOW("NO ASISTIÓ");
+    NO_SHOW("NO ASISTIÓ"),
+    /** Soft-void (ADR 0018); BD {@code ELIMINADO}. */
+    VOIDED("ELIMINADO");
 
     private final String dbName;
 
@@ -24,7 +26,7 @@ public enum AppointmentStatus {
     }
 
     public boolean isTerminal() {
-        return this == COMPLETED || this == CANCELLED || this == NO_SHOW;
+        return this == COMPLETED || this == CANCELLED || this == NO_SHOW || this == VOIDED;
     }
 
     public boolean isSchedulableConflict() {

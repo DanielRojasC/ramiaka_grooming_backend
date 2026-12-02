@@ -4,5 +4,7 @@ package com.ramiaka.grooming.scheduling.model.appointment.enums;
 public enum AppointmentAction {
     UPDATE,
     CANCEL,
-    NO_SHOW
+    NO_SHOW,
+    /** Soft-void of CANCELLED / NO_SHOW (ADR 0018). */
+    VOID
 }

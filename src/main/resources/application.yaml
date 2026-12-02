@@ -80,6 +80,10 @@ springdoc:
 ramiaka:
   business:
     zone: America/Bogota
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    oauth-redirect-uri: ${GOOGLE_OAUTH_REDIRECT_URI:}
   uploads:
     base-dir: ${UPLOADS_DIR:./uploads}
   security:

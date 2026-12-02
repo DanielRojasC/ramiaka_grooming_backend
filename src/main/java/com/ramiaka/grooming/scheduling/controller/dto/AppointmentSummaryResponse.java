@@ -31,6 +31,7 @@ public record AppointmentSummaryResponse(
         @Nullable String dischargeStatus,
         @Nullable String dischargeStatusName,
         List<AppointmentAction> allowedActions,
+        @Nullable String googleCalendarEventId,
         String version) {
 
     public static AppointmentSummaryResponse from(
@@ -68,6 +69,7 @@ public record AppointmentSummaryResponse(
                 dischargeStatus,
                 dischargeStatusName,
                 appointment.allowedActions(),
+                appointment.getGoogleCalendarEventId(),
                 appointment.versionToken());
     }
 }

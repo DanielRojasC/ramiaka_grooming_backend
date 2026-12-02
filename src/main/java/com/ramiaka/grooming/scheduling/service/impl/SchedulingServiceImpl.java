@@ -1,5 +1,7 @@
 package com.ramiaka.grooming.scheduling.service.impl;
 
+import com.ramiaka.grooming.audit.AuditAction;
+import com.ramiaka.grooming.audit.AuditRecorder;
 import com.ramiaka.grooming.catalog.CatalogApi;
 import com.ramiaka.grooming.catalog.repository.cancellationreason.CancellationReasonRepository;
 import com.ramiaka.grooming.catalog.repository.status.StatusRepository;
@@ -18,9 +20,11 @@ import com.ramiaka.grooming.scheduling.controller.dto.LinkedDischargeSummary;
 import com.ramiaka.grooming.scheduling.controller.dto.LinkedGroomingSessionSummary;
 import com.ramiaka.grooming.scheduling.controller.dto.NoShowAppointmentRequest;
 import com.ramiaka.grooming.scheduling.controller.dto.UpdateAppointmentRequest;
+import com.ramiaka.grooming.scheduling.controller.dto.VoidAppointmentRequest;
 import com.ramiaka.grooming.scheduling.exception.enums.SchedulingError;
 import com.ramiaka.grooming.scheduling.model.appointment.Appointment;
 import com.ramiaka.grooming.scheduling.model.appointment.enums.AppointmentListStatus;
+import com.ramiaka.grooming.scheduling.model.appointment.enums.AppointmentStatus;
 import com.ramiaka.grooming.scheduling.repository.appointment.AppointmentAdmissionLink;
 import com.ramiaka.grooming.scheduling.repository.appointment.AppointmentDischargeLink;
 import com.ramiaka.grooming.scheduling.repository.appointment.AppointmentLinkRow;
@@ -28,6 +32,9 @@ import com.ramiaka.grooming.scheduling.repository.appointment.AppointmentReposit
 import com.ramiaka.grooming.scheduling.repository.appointment.AppointmentSessionLink;
 import com.ramiaka.grooming.scheduling.repository.appointment.AppointmentSpecifications;
 import com.ramiaka.grooming.scheduling.service.SchedulingService;
+import com.ramiaka.grooming.shared.calendar.AppointmentCalendarDeleteCommand;
+import com.ramiaka.grooming.shared.calendar.AppointmentCalendarSyncPort;
+import com.ramiaka.grooming.shared.calendar.AppointmentCalendarUpsertCommand;
 import com.ramiaka.grooming.shared.error.ConflictItem;
 import com.ramiaka.grooming.shared.error.enums.CommonError;
 import com.ramiaka.grooming.shared.error.exception.BusinessRuleException;
@@ -35,6 +42,7 @@ import com.ramiaka.grooming.shared.error.exception.ConflictException;
 import com.ramiaka.grooming.shared.error.exception.InvalidRequestException;
 import com.ramiaka.grooming.shared.error.exception.NotFoundException;
 import com.ramiaka.grooming.shared.idempotency.IdempotencyService;
+import com.ramiaka.grooming.shared.security.CurrentUser;
 import com.ramiaka.grooming.shared.web.PageRequests;
 import com.ramiaka.grooming.shared.web.SearchTerm;
 import com.ramiaka.grooming.shared.web.VersionParam;
@@ -43,6 +51,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -51,16 +60,21 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @Transactional(readOnly = true)
 public class SchedulingServiceImpl implements SchedulingService {
 
+    private static final Logger log = LoggerFactory.getLogger(SchedulingServiceImpl.class);
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Bogota");
     private static final String WALK_IN_NOTES = "Walk-in (sin cita previa)";
     private static final String STATUS_NOT_STARTED = "SIN INICIAR";
@@ -68,7 +82,11 @@ public class SchedulingServiceImpl implements SchedulingService {
     private static final String STATUS_COMPLETED = "FINALIZADO";
     private static final String STATUS_CANCELLED = "CANCELADO";
     private static final String STATUS_NO_SHOW = "NO ASISTIÓ";
+    private static final String STATUS_VOIDED = "ELIMINADO";
     private static final String CREATE_SCOPE = "appointment:create";
+    private static final String ENTITY = "Appointment";
+    private static final String CALENDAR_CONNECT_NOTICE =
+            "Conecta Google Calendar en tu cuenta para sincronizar las citas.";
     private static final Sort DEFAULT_SORT =
             Sort.by(Sort.Order.desc("scheduledDate"), Sort.Order.desc("startTime"), Sort.Order.asc("id"));
     private static final Set<String> TEXT_SORTS = Set.of();
@@ -80,6 +98,9 @@ public class SchedulingServiceImpl implements SchedulingService {
     private final ClientApi clients;
     private final CatalogApi catalog;
     private final IdempotencyService idempotency;
+    private final AppointmentCalendarSyncPort calendarSync;
+    private final CurrentUser currentUser;
+    private final AuditRecorder audit;
 
     public SchedulingServiceImpl(
             AppointmentRepository appointments,
@@ -88,7 +109,10 @@ public class SchedulingServiceImpl implements SchedulingService {
             PetApi pets,
             ClientApi clients,
             CatalogApi catalog,
-            IdempotencyService idempotency) {
+            IdempotencyService idempotency,
+            AppointmentCalendarSyncPort calendarSync,
+            CurrentUser currentUser,
+            AuditRecorder audit) {
         this.appointments = appointments;
         this.statuses = statuses;
         this.cancellationReasons = cancellationReasons;
@@ -96,6 +120,9 @@ public class SchedulingServiceImpl implements SchedulingService {
         this.clients = clients;
         this.catalog = catalog;
         this.idempotency = idempotency;
+        this.calendarSync = calendarSync;
+        this.currentUser = currentUser;
+        this.audit = audit;
     }
 
     @Override
@@ -186,7 +213,9 @@ public class SchedulingServiceImpl implements SchedulingService {
                 request.estimatedDurationMin(),
                 blankToNull(request.notes()));
         appointments.flush();
-        return get(appointment.getId());
+        var detail = get(appointment.getId());
+        scheduleUpsertSync(detail);
+        return withConnectNoticeIfNeeded(detail);
     }
 
     @Override
@@ -205,8 +234,10 @@ public class SchedulingServiceImpl implements SchedulingService {
             }
             reasonId = reason.getId();
         }
+        var eventId = appointment.getGoogleCalendarEventId();
         appointment.cancel(requireStatus(STATUS_CANCELLED), reasonId, blankToNull(request.cancellationNotes()));
         appointments.flush();
+        scheduleDeleteSync(appointment.getId(), eventId);
         return get(appointment.getId());
     }
 
@@ -216,8 +247,32 @@ public class SchedulingServiceImpl implements SchedulingService {
         var appointment =
                 appointments.findByIdWithStatus(id).orElseThrow(() -> new NotFoundException(CommonError.NOT_FOUND));
         appointment.verifyVersion(VersionParam.parse(request.version()));
+        var eventId = appointment.getGoogleCalendarEventId();
         appointment.markNoShow(requireStatus(STATUS_NO_SHOW), blankToNull(request.notes()));
         appointments.flush();
+        scheduleDeleteSync(appointment.getId(), eventId);
+        return get(appointment.getId());
+    }
+
+    @Override
+    @Transactional
+    public AppointmentDetailResponse voidAppointment(long id, VoidAppointmentRequest request) {
+        var appointment =
+                appointments.findByIdWithStatus(id).orElseThrow(() -> new NotFoundException(CommonError.NOT_FOUND));
+        // Already VOIDED: idempotent 200; skip version conflict (ADR 0018).
+        if (appointment.apiStatus() == AppointmentStatus.VOIDED) {
+            return get(appointment.getId());
+        }
+        appointment.verifyVersion(VersionParam.parse(request.version()));
+        var from = appointment.apiStatus();
+        var eventId = appointment.getGoogleCalendarEventId();
+        appointment.voidAppointment(requireStatus(STATUS_VOIDED));
+        appointments.flush();
+        scheduleDeleteSync(appointment.getId(), eventId);
+        var metadata = new HashMap<String, Object>();
+        metadata.put("from", from.name());
+        metadata.put("to", AppointmentStatus.VOIDED.name());
+        audit.record(AuditAction.VOIDED, ENTITY, appointment.getId(), metadata);
         return get(appointment.getId());
     }
 
@@ -325,7 +380,76 @@ public class SchedulingServiceImpl implements SchedulingService {
                 request.estimatedDurationMin(),
                 blankToNull(request.notes())));
         appointments.flush();
-        return get(appointment.getId());
+        var detail = get(appointment.getId());
+        scheduleUpsertSync(detail);
+        return withConnectNoticeIfNeeded(detail);
+    }
+
+    private AppointmentDetailResponse withConnectNoticeIfNeeded(AppointmentDetailResponse detail) {
+        var userId = currentUser.findId().orElse(null);
+        if (userId == null || calendarSync.isConnected(userId)) {
+            return detail;
+        }
+        return detail.withCalendarSyncNotice(CALENDAR_CONNECT_NOTICE);
+    }
+
+    private void scheduleUpsertSync(AppointmentDetailResponse detail) {
+        var userId = currentUser.findId().orElse(null);
+        if (userId == null || !calendarSync.isConnected(userId)) {
+            return;
+        }
+        var end = detail.endTime() != null
+                ? detail.endTime()
+                : resolveWindowEnd(detail.startTime(), null, detail.estimatedDurationMin());
+        var command = new AppointmentCalendarUpsertCommand(
+                userId,
+                detail.id(),
+                detail.googleCalendarEventId(),
+                detail.petName() + " · "
+                        + (detail.serviceCategoryName() != null ? detail.serviceCategoryName() : "Cita"),
+                detail.scheduledDate(),
+                detail.startTime(),
+                end,
+                detail.notes());
+        runAfterCommit(() -> {
+            try {
+                calendarSync.upsertAppointmentEvent(command);
+            } catch (RuntimeException ex) {
+                log.warn("Calendar upsert scheduling failed for appointmentId={}: {}", detail.id(), ex.getMessage());
+            }
+        });
+    }
+
+    private void scheduleDeleteSync(long appointmentId, @Nullable String eventId) {
+        var userId = currentUser.findId().orElse(null);
+        if (userId == null) {
+            return;
+        }
+        // Always schedule after commit: port re-reads google_calendar_event_id from BD when
+        // the captured id is null (create sync may still be attaching it, or a prior race).
+        var command = new AppointmentCalendarDeleteCommand(userId, appointmentId, eventId);
+        runAfterCommit(() -> {
+            try {
+                calendarSync.deleteAppointmentEvent(command);
+            } catch (RuntimeException ex) {
+                log.warn("Calendar delete scheduling failed for appointmentId={}: {}", appointmentId, ex.getMessage());
+            }
+        });
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    // Leave the afterCommit callback before opening REQUIRES_NEW work so the
+                    // completed TX's synchronizations are not still bound to this thread.
+                    Thread.startVirtualThread(action);
+                }
+            });
+        } else {
+            Thread.startVirtualThread(action);
+        }
     }
 
     private void assertNoOverlap(

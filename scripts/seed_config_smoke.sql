@@ -111,7 +111,8 @@ VALUES
     ('EN PROGRESO', true),
     ('FINALIZADO', true),
     ('CANCELADO', true),
-    ('NO ASISTIÓ', true)
+    ('NO ASISTIÓ', true),
+    ('ELIMINADO', true)
 ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO config.triage_decision (name, active)

@@ -70,6 +70,9 @@ public class Appointment extends BaseEntity {
     @Column(columnDefinition = "text")
     private @Nullable String notes;
 
+    @Column(name = "google_calendar_event_id", length = 128)
+    private @Nullable String googleCalendarEventId;
+
     protected Appointment() {
         this.clientId = 0L;
         this.petId = 0L;
@@ -173,11 +176,30 @@ public class Appointment extends BaseEntity {
         return true;
     }
 
-    public List<AppointmentAction> allowedActions() {
-        if (apiStatus() != AppointmentStatus.NOT_STARTED) {
-            return List.of();
+    /**
+     * Soft-void (ADR 0018). Already {@code VOIDED} is a no-op ({@code false}).
+     *
+     * @return {@code true} if the status changed to voided
+     */
+    public boolean voidAppointment(Status voidedStatus) {
+        var current = apiStatus();
+        if (current == AppointmentStatus.VOIDED) {
+            return false;
         }
-        return List.copyOf(EnumSet.of(AppointmentAction.UPDATE, AppointmentAction.CANCEL, AppointmentAction.NO_SHOW));
+        if (current != AppointmentStatus.CANCELLED && current != AppointmentStatus.NO_SHOW) {
+            throw new BusinessRuleException(SchedulingError.INVALID_STATUS_TRANSITION);
+        }
+        this.status = voidedStatus;
+        return true;
+    }
+
+    public List<AppointmentAction> allowedActions() {
+        return switch (apiStatus()) {
+            case NOT_STARTED ->
+                List.copyOf(EnumSet.of(AppointmentAction.UPDATE, AppointmentAction.CANCEL, AppointmentAction.NO_SHOW));
+            case CANCELLED, NO_SHOW -> List.of(AppointmentAction.VOID);
+            default -> List.of();
+        };
     }
 
     private void requireEditable() {
@@ -232,6 +254,18 @@ public class Appointment extends BaseEntity {
 
     public @Nullable String getNotes() {
         return notes;
+    }
+
+    public @Nullable String getGoogleCalendarEventId() {
+        return googleCalendarEventId;
+    }
+
+    public void attachGoogleCalendarEventId(String eventId) {
+        this.googleCalendarEventId = eventId;
+    }
+
+    public void clearGoogleCalendarEventId() {
+        this.googleCalendarEventId = null;
     }
 
     /** Inclusive window start for overlap checks. */
