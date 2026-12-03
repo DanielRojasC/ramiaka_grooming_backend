@@ -1,10 +1,12 @@
 package com.ramiaka.grooming.pet.service;
 
 import com.ramiaka.grooming.pet.PetApi;
+import com.ramiaka.grooming.pet.controller.dto.CreatePetRequest;
 import com.ramiaka.grooming.pet.controller.dto.PetDetailResponse;
 import com.ramiaka.grooming.pet.controller.dto.PetSummaryResponse;
 import com.ramiaka.grooming.pet.controller.dto.UpdatePetRequest;
 import com.ramiaka.grooming.shared.web.ListStatus;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,6 +23,12 @@ public interface PetService extends PetApi {
 
     /** @throws com.ramiaka.grooming.shared.error.exception.NotFoundException {@code PET_NOT_FOUND} */
     PetDetailResponse get(Long id);
+
+    /**
+     * Creates a pet for an existing owner. Order: validation 400 → idempotency → client 404 →
+     * catalog/breed 422 → persist + audit {@code CREATED}. Inactive owners are accepted.
+     */
+    PetDetailResponse create(CreatePetRequest request, UUID idempotencyKey);
 
     /**
      * Replaces the editable fields. Order: version format (400) → 404 → version (409) → catalog/breed (422).

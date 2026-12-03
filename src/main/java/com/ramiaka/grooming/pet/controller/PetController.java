@@ -1,9 +1,11 @@
 package com.ramiaka.grooming.pet.controller;
 
+import com.ramiaka.grooming.pet.controller.dto.CreatePetRequest;
 import com.ramiaka.grooming.pet.controller.dto.PetDetailResponse;
 import com.ramiaka.grooming.pet.controller.dto.PetSummaryResponse;
 import com.ramiaka.grooming.pet.controller.dto.UpdatePetRequest;
 import com.ramiaka.grooming.pet.service.PetService;
+import com.ramiaka.grooming.shared.web.ApiHeaders;
 import com.ramiaka.grooming.shared.web.ApiPaths;
 import com.ramiaka.grooming.shared.web.ListStatus;
 import com.ramiaka.grooming.shared.web.PageRequests;
@@ -11,16 +13,20 @@ import com.ramiaka.grooming.shared.web.dto.VersionRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.net.URI;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,6 +52,16 @@ public class PetController {
             @RequestParam(required = false) @Nullable Long clientId,
             @ParameterObject Pageable pageable) {
         return new PagedModel<>(pets.list(q, status, clientId, PageRequests.sanitize(pageable, SORTABLE)));
+    }
+
+    @PostMapping
+    @Operation(summary = "Registra una mascota para un propietario existente")
+    public ResponseEntity<PetDetailResponse> create(
+            @Valid @RequestBody CreatePetRequest request,
+            @RequestHeader(ApiHeaders.IDEMPOTENCY_KEY) UUID idempotencyKey) {
+        var created = pets.create(request, idempotencyKey);
+        return ResponseEntity.created(URI.create(ApiPaths.PETS + "/" + created.id()))
+                .body(created);
     }
 
     @GetMapping("/{id}")

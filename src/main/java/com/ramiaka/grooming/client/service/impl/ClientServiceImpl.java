@@ -213,6 +213,16 @@ public class ClientServiceImpl implements ClientService {
                 .collect(Collectors.toUnmodifiableMap(ClientContact::id, Function.identity()));
     }
 
+    @Override
+    public ClientContact requireExisting(long clientId) {
+        var contacts = findContactsByIds(List.of(clientId));
+        var contact = contacts.get(clientId);
+        if (contact == null) {
+            throw new NotFoundException(ClientError.CLIENT_NOT_FOUND);
+        }
+        return contact;
+    }
+
     private static ClientSnapshot toSnapshot(Client client) {
         return new ClientSnapshot(
                 client.getId(),

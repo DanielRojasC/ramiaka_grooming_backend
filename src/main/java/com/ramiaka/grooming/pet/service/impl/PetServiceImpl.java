@@ -18,6 +18,7 @@ import com.ramiaka.grooming.client.ClientApi;
 import com.ramiaka.grooming.client.ClientContact;
 import com.ramiaka.grooming.pet.NewPetCommand;
 import com.ramiaka.grooming.pet.PetSnapshot;
+import com.ramiaka.grooming.pet.controller.dto.CreatePetRequest;
 import com.ramiaka.grooming.pet.controller.dto.PetDetailResponse;
 import com.ramiaka.grooming.pet.controller.dto.PetSummaryResponse;
 import com.ramiaka.grooming.pet.controller.dto.UpdatePetRequest;
@@ -28,6 +29,7 @@ import com.ramiaka.grooming.pet.repository.pet.PetSpecifications;
 import com.ramiaka.grooming.pet.service.PetService;
 import com.ramiaka.grooming.shared.error.exception.BusinessRuleException;
 import com.ramiaka.grooming.shared.error.exception.NotFoundException;
+import com.ramiaka.grooming.shared.idempotency.IdempotencyService;
 import com.ramiaka.grooming.shared.web.ListStatus;
 import com.ramiaka.grooming.shared.web.PageRequests;
 import com.ramiaka.grooming.shared.web.SearchTerm;
@@ -38,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -51,6 +54,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PetServiceImpl implements PetService {
 
     private static final String ENTITY = "Pet";
+    private static final String CREATE_SCOPE = "pet.create";
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Order.asc("name"));
     private static final Set<String> TEXT_SORTS = Set.of("name");
 
@@ -63,6 +67,7 @@ public class PetServiceImpl implements PetService {
     private final AgeUnitRepository ageUnits;
     private final AuditRecorder audit;
     private final ClientApi clientApi;
+    private final IdempotencyService idempotency;
 
     public PetServiceImpl(
             PetRepository pets,
@@ -73,7 +78,8 @@ public class PetServiceImpl implements PetService {
             CoatTypeRepository coatTypes,
             AgeUnitRepository ageUnits,
             AuditRecorder audit,
-            ClientApi clientApi) {
+            ClientApi clientApi,
+            IdempotencyService idempotency) {
         this.pets = pets;
         this.species = species;
         this.breeds = breeds;
@@ -83,6 +89,7 @@ public class PetServiceImpl implements PetService {
         this.ageUnits = ageUnits;
         this.audit = audit;
         this.clientApi = clientApi;
+        this.idempotency = idempotency;
     }
 
     @Override
@@ -140,6 +147,18 @@ public class PetServiceImpl implements PetService {
     @Override
     public PetDetailResponse get(Long id) {
         return toDetail(requirePet(id));
+    }
+
+    @Override
+    @Transactional
+    public PetDetailResponse create(CreatePetRequest request, UUID idempotencyKey) {
+        return idempotency.execute(CREATE_SCOPE, idempotencyKey, request, () -> doCreate(request));
+    }
+
+    private PetDetailResponse doCreate(CreatePetRequest request) {
+        var owner = clientApi.requireExisting(request.clientId());
+        var created = createForClient(owner.id(), List.of(toPetCommand(request)));
+        return toDetail(requirePet(created.getFirst().id()), owner);
     }
 
     @Override
@@ -346,12 +365,69 @@ public class PetServiceImpl implements PetService {
     }
 
     private PetDetailResponse toDetail(Pet pet) {
-        return PetDetailResponse.from(pet, requireOwner(pet.getClientId()));
+        return toDetail(pet, requireOwner(pet.getClientId()));
+    }
+
+    private PetDetailResponse toDetail(Pet pet, ClientContact owner) {
+        return PetDetailResponse.from(pet, owner);
     }
 
     private ClientContact requireOwner(Long clientId) {
-        var owners = clientApi.findContactsByIds(List.of(clientId));
-        return Objects.requireNonNull(owners.get(clientId), "owner of client " + clientId);
+        return clientApi.requireExisting(clientId);
+    }
+
+    private static NewPetCommand toPetCommand(CreatePetRequest request) {
+        return new NewPetCommand(
+                request.name(),
+                request.specieId(),
+                request.breedId(),
+                request.sexId(),
+                request.sizeId(),
+                request.coatTypeId(),
+                request.birthDate(),
+                request.ageValue(),
+                request.ageUnitId(),
+                request.weightKg(),
+                request.color(),
+                request.vaccinationComplete(),
+                request.dewormingComplete(),
+                request.hasBittenBefore(),
+                request.requiresMuzzle(),
+                request.sterilized(),
+                request.allergies(),
+                request.preexistingConditions(),
+                request.currentMedications(),
+                request.manipulationPaws(),
+                request.manipulationEars(),
+                request.manipulationMuzzle(),
+                request.manipulationTail(),
+                request.manipulationBelly(),
+                request.manipulationBack(),
+                request.manipulationNotes(),
+                request.bathReaction(),
+                request.dryerNoiseReaction(),
+                request.toolsReaction(),
+                request.groomingBehaviorNotes(),
+                request.growls(),
+                request.showsTeeth(),
+                request.bites(),
+                request.airSnaps(),
+                request.guardsBodyArea(),
+                request.fearBasedDefense(),
+                request.aggressionNotes(),
+                request.isPuppy(),
+                request.isSenior(),
+                request.isBrachycephalic(),
+                request.hasEpilepsy(),
+                request.hasHeartCondition(),
+                request.dogAggressive(),
+                request.separationAnxiety(),
+                request.specialConditionsNotes(),
+                request.dogSocialization(),
+                request.socializationNotes(),
+                request.allowPhotos(),
+                request.profilePhotoUrl(),
+                request.notes());
     }
 
     private Species resolveSpecies(Pet pet, Long requestedId) {

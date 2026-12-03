@@ -17,4 +17,11 @@ public interface ClientApi {
 
     /** Contact data of the given clients in a single query; ids that do not exist are absent from the result. */
     Map<Long, ClientContact> findContactsByIds(Collection<Long> ids);
+
+    /**
+     * Active or inactive client required for linking a pet (R1). Inactive owners are allowed.
+     *
+     * @throws com.ramiaka.grooming.shared.error.exception.NotFoundException {@code CLIENT_NOT_FOUND}
+     */
+    ClientContact requireExisting(long clientId);
 }
