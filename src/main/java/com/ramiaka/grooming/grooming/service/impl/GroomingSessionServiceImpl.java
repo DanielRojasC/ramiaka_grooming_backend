@@ -52,6 +52,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -62,6 +64,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class GroomingSessionServiceImpl implements GroomingSessionService {
+
+    private static final Logger log = LoggerFactory.getLogger(GroomingSessionServiceImpl.class);
 
     private static final String STATUS_NOT_STARTED = "SIN INICIAR";
     private static final String STATUS_FINISHED = "FINALIZADO";
@@ -384,6 +388,7 @@ public class GroomingSessionServiceImpl implements GroomingSessionService {
             if (ex instanceof RuntimeException runtime) {
                 throw runtime;
             }
+            log.error("Could not store after photo for grooming session {}", id, ex);
             throw new BusinessRuleException(CommonError.INTERNAL_ERROR);
         }
     }

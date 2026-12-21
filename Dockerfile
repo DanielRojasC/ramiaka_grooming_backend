@@ -11,7 +11,11 @@ RUN chmod +x mvnw \
 		--layers --launcher --destination extracted
 
 FROM eclipse-temurin:25-jre
-RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin ramiaka
+# /app/uploads must exist and belong to ramiaka before the named volume mounts there;
+# otherwise Docker creates it as root and photo uploads fail with AccessDeniedException.
+RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin ramiaka \
+	&& mkdir -p /app/uploads \
+	&& chown ramiaka:ramiaka /app/uploads
 USER ramiaka
 WORKDIR /app
 COPY --from=build /app/extracted/dependencies/ ./
