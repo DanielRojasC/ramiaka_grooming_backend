@@ -16,6 +16,11 @@ springdoc:
   swagger-ui:
     enabled: true
 
+ramiaka:
+  security:
+    # Flutter web debug runs on http://localhost:<random port>.
+    cors-allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*}
+
 management:
   tracing:
     sampling:

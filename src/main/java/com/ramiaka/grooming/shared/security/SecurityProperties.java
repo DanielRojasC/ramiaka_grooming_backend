@@ -2,7 +2,6 @@ package com.ramiaka.grooming.shared.security;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Duration;
@@ -21,4 +20,19 @@ public record SecurityProperties(
         @NotNull Duration lockoutDuration,
         /** Application role until the BD exposes one (ADR 0004). Values: ADMIN, GROOMER, RECEPTIONIST. */
         @NotBlank String defaultRole,
-        @NotEmpty List<String> corsAllowedOrigins) {}
+        /** Exact origins (e.g. a separate web domain). Empty means no cross-origin access. */
+        List<String> corsAllowedOrigins,
+        /** Origin patterns such as {@code http://localhost:*}; meant for local development only. */
+        List<String> corsAllowedOriginPatterns) {
+
+    public SecurityProperties {
+        corsAllowedOrigins = nonBlank(corsAllowedOrigins);
+        corsAllowedOriginPatterns = nonBlank(corsAllowedOriginPatterns);
+    }
+
+    private static List<String> nonBlank(List<String> values) {
+        return values == null
+                ? List.of()
+                : values.stream().filter(value -> !value.isBlank()).toList();
+    }
+}

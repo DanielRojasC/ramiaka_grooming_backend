@@ -15,6 +15,11 @@ logging:
     format:
       console: ecs
 
+ramiaka:
+  security:
+    # Wildcard origin patterns are for local development only; prod uses exact origins.
+    cors-allowed-origin-patterns: ""
+
 springdoc:
   api-docs:
     enabled: false
