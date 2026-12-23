@@ -1,0 +1,59 @@
+# Example for when you have a real DNS name (Let's Encrypt). Same routes as Caddyfile.
+# 1. DNS A/AAAA ramiaka.example.com -> VPS IP.
+# 2. deploy/.env: RAMIAKA_DOMAIN=ramiaka.example.com, CADDY_ACME_EMAIL=ops@example.com
+# 3. cp Caddyfile.https.example Caddyfile
+# 4. docker compose -f compose.vps.yml --env-file .env up -d --no-deps --force-recreate caddy
+# The web app needs no rebuild (API URL = page origin) and switches to encrypted token
+# storage automatically (secure context). Mobile: rebuild with
+# API_BASE_URL=https://ramiaka.example.com/api/v1. Optional: keep plain-IP access for old
+# APKs by adding a second site block ":80" that only proxies /api/* (no web app, no TLS on an IP).
+
+{
+	email {$CADDY_ACME_EMAIL}
+}
+
+{$RAMIAKA_DOMAIN} {
+	encode zstd gzip
+
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Only health is public; info/prometheus stay internal (Docker network).
+	@backend path /api/* /actuator/health /actuator/health/*
+	handle @backend {
+		request_body {
+			max_size 12MB
+		}
+
+		reverse_proxy api:8080 {
+			header_up Host {host}
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	handle /actuator/* {
+		respond 404
+	}
+
+	handle {
+		root * /srv/web
+
+		@static_media path /icons/* /splash/* /favicon.png
+		header @static_media Cache-Control "public, max-age=86400"
+		@app_files not path /icons/* /splash/* /favicon.png
+		header @app_files Cache-Control "no-cache"
+
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-LEIgqV9+9hWnNcFZ7vYClnAB0Fj6CI1idm4CgGmnQ5g='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' blob: https://fonts.gstatic.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			Permissions-Policy "geolocation=(), microphone=(), payment=()"
+			-Server
+		}
+
+		try_files {path} /index.html
+		file_server
+	}
+}

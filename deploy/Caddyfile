@@ -1,0 +1,65 @@
+# Public edge for RAMIAKA: Flutter web app + API on the same origin (ADR 0021).
+#
+#   /api/*, /actuator/health* -> reverse_proxy api:8080 (mobile app and web app)
+#   other /actuator/*         -> 404 (metrics stay on the Docker network)
+#   everything else           -> Flutter web build mounted at /srv/web (SPA fallback)
+#
+# Without a domain (HTTP on the VPS IP):
+#   RAMIAKA_DOMAIN=:80
+#   Do NOT set a global email block — empty {$CADDY_ACME_EMAIL} breaks Caddy.
+#
+# With DNS + Let's Encrypt, switch to Caddyfile.https.example (same routes + HSTS)
+# and set RAMIAKA_DOMAIN=ramiaka.example.com + CADDY_ACME_EMAIL. The web build
+# derives its API URL from the page origin, so no Flutter rebuild is needed.
+#
+# Env: RAMIAKA_DOMAIN injected by Compose (compose.vps.yml).
+
+{$RAMIAKA_DOMAIN} {
+	encode zstd gzip
+
+	# Only health is public; info/prometheus stay internal (Docker network).
+	@backend path /api/* /actuator/health /actuator/health/*
+	handle @backend {
+		# Align with spring.servlet.multipart max-request-size (12MB).
+		request_body {
+			max_size 12MB
+		}
+
+		reverse_proxy api:8080 {
+			header_up Host {host}
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	handle /actuator/* {
+		respond 404
+	}
+
+	handle {
+		root * /srv/web
+
+		# Flutter web output is not content-hashed (main.dart.js, assets/…):
+		# always revalidate (ETag -> 304) so a deploy is picked up on reload.
+		@static_media path /icons/* /splash/* /favicon.png
+		header @static_media Cache-Control "public, max-age=86400"
+		@app_files not path /icons/* /splash/* /favicon.png
+		header @app_files Cache-Control "no-cache"
+
+		# script-src hash = inline <script id="splash-screen-script"> of
+		# web/index.html (flutter_native_splash). Recompute it if that script
+		# changes: docs/deploy/vps-docker.md §8.
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-LEIgqV9+9hWnNcFZ7vYClnAB0Fj6CI1idm4CgGmnQ5g='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' blob: https://fonts.gstatic.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			Permissions-Policy "geolocation=(), microphone=(), payment=()"
+			-Server
+		}
+
+		try_files {path} /index.html
+		file_server
+	}
+}
