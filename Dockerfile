@@ -1,6 +1,7 @@
-# Multi-arch (linux/amd64, linux/arm64 — OCI Ampere A1).
+# Multi-arch (linux/amd64 Contabo/Hostinger/KVM; linux/arm64 OCI Ampere A1).
 # Build: docker build -t ramiaka-api:latest .
-# Run: see docs/deploy/oci-always-free.md (prefer --network host with host Postgres).
+# Compose (preferred VPS): deploy/compose.vps.yml — docs/deploy/vps-docker.md
+# OCI host Postgres: docs/deploy/oci-always-free.md (often --network host).
 
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /app
