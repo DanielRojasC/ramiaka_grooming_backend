@@ -1,6 +1,8 @@
 package com.ramiaka.grooming.pet.model.pet;
 
 import com.ramiaka.grooming.shared.error.exception.InvalidRequestException;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -8,6 +10,9 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -18,6 +23,10 @@ public final class PetProfilePhoto {
 
     static final int MAX_DECODED_BYTES = 262144;
     static final int MAX_VALUE_LENGTH = 360000;
+    /** Header limits checked on write (ADR 0024); also the decode guard of {@link PetProfilePhotoThumbnail}. */
+    static final int MAX_SIDE_PX = 4096;
+
+    static final long MAX_PIXELS = 16_000_000L;
 
     /**
      * SQL twin of {@link #versionOf}: must stay byte-for-byte equivalent (PostgreSQL {@code btrim} only strips spaces,
@@ -47,12 +56,15 @@ public final class PetProfilePhoto {
             throw invalid();
         }
         byte[] magic;
+        String mediaType;
         String payload;
         if (value.startsWith(JPEG_PREFIX)) {
             magic = JPEG_MAGIC;
+            mediaType = JPEG_MEDIA_TYPE;
             payload = value.substring(JPEG_PREFIX.length());
         } else if (value.startsWith(PNG_PREFIX)) {
             magic = PNG_MAGIC;
+            mediaType = PNG_MEDIA_TYPE;
             payload = value.substring(PNG_PREFIX.length());
         } else {
             throw invalid();
@@ -69,7 +81,36 @@ public final class PetProfilePhoto {
         if (decoded.length == 0 || decoded.length > MAX_DECODED_BYTES || !startsWith(decoded, magic)) {
             throw invalid();
         }
+        if (!hasReadableHeaderWithinLimits(mediaType, decoded)) {
+            throw invalid();
+        }
         return value;
+    }
+
+    /** At most {@value #MAX_SIDE_PX} px per side and {@value #MAX_PIXELS} pixels in total. */
+    static boolean withinDimensionLimits(int width, int height) {
+        return width > 0
+                && height > 0
+                && width <= MAX_SIDE_PX
+                && height <= MAX_SIDE_PX
+                && (long) width * height <= MAX_PIXELS;
+    }
+
+    /** Reads only the header (no pixel decoding) with the reader of the declared type. */
+    private static boolean hasReadableHeaderWithinLimits(String mediaType, byte[] content) {
+        var readers = ImageIO.getImageReadersByMIMEType(mediaType);
+        if (!readers.hasNext()) {
+            return false;
+        }
+        ImageReader reader = readers.next();
+        try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(content))) {
+            reader.setInput(input, true, true);
+            return withinDimensionLimits(reader.getWidth(0), reader.getHeight(0));
+        } catch (IOException | RuntimeException ex) {
+            return false;
+        } finally {
+            reader.dispose();
+        }
     }
 
     /**

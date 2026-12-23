@@ -4,6 +4,7 @@ import com.ramiaka.grooming.pet.PetApi;
 import com.ramiaka.grooming.pet.controller.dto.CreatePetRequest;
 import com.ramiaka.grooming.pet.controller.dto.PetDetailResponse;
 import com.ramiaka.grooming.pet.controller.dto.PetProfilePhotoResponse;
+import com.ramiaka.grooming.pet.controller.dto.PetProfilePhotoThumbnailResponse;
 import com.ramiaka.grooming.pet.controller.dto.PetSummaryResponse;
 import com.ramiaka.grooming.pet.controller.dto.UpdatePetRequest;
 import com.ramiaka.grooming.shared.web.ListStatus;
@@ -32,6 +33,13 @@ public interface PetService extends PetApi {
      *     {@code PET_PROFILE_PHOTO_NOT_FOUND} when the pet has no photo or the stored value cannot be decoded
      */
     PetProfilePhotoResponse getProfilePhoto(Long id);
+
+    /**
+     * {@code size=thumb} variant of a photo returned by {@link #getProfilePhoto}: a JPEG whose shorter side is at most
+     * 160 px, cached in memory by content hash, or whether the original must be served instead (permanently or only
+     * this time). Does not touch the database.
+     */
+    PetProfilePhotoThumbnailResponse getProfilePhotoThumbnail(PetProfilePhotoResponse photo);
 
     /**
      * Creates a pet for an existing owner. Order: validation 400 → idempotency → client 404 →

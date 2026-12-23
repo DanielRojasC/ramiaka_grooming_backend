@@ -21,6 +21,7 @@ import com.ramiaka.grooming.pet.PetSnapshot;
 import com.ramiaka.grooming.pet.controller.dto.CreatePetRequest;
 import com.ramiaka.grooming.pet.controller.dto.PetDetailResponse;
 import com.ramiaka.grooming.pet.controller.dto.PetProfilePhotoResponse;
+import com.ramiaka.grooming.pet.controller.dto.PetProfilePhotoThumbnailResponse;
 import com.ramiaka.grooming.pet.controller.dto.PetSummaryResponse;
 import com.ramiaka.grooming.pet.controller.dto.UpdatePetRequest;
 import com.ramiaka.grooming.pet.exception.enums.PetError;
@@ -51,6 +52,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -73,6 +75,7 @@ public class PetServiceImpl implements PetService {
     private final AuditRecorder audit;
     private final ClientApi clientApi;
     private final IdempotencyService idempotency;
+    private final PetProfilePhotoThumbnailCache thumbnails;
 
     public PetServiceImpl(
             PetRepository pets,
@@ -85,7 +88,8 @@ public class PetServiceImpl implements PetService {
             AgeUnitRepository ageUnits,
             AuditRecorder audit,
             ClientApi clientApi,
-            IdempotencyService idempotency) {
+            IdempotencyService idempotency,
+            PetProfilePhotoThumbnailCache thumbnails) {
         this.pets = pets;
         this.listings = listings;
         this.species = species;
@@ -97,6 +101,7 @@ public class PetServiceImpl implements PetService {
         this.audit = audit;
         this.clientApi = clientApi;
         this.idempotency = idempotency;
+        this.thumbnails = thumbnails;
     }
 
     @Override
@@ -169,6 +174,12 @@ public class PetServiceImpl implements PetService {
         var image = PetProfilePhoto.decode(value)
                 .orElseThrow(() -> new NotFoundException(PetError.PET_PROFILE_PHOTO_NOT_FOUND));
         return new PetProfilePhotoResponse(image.content(), image.mediaType(), Objects.requireNonNull(version));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public PetProfilePhotoThumbnailResponse getProfilePhotoThumbnail(PetProfilePhotoResponse photo) {
+        return thumbnails.thumbnailOf(new PetProfilePhoto.Image(photo.mediaType(), photo.content()));
     }
 
     @Override

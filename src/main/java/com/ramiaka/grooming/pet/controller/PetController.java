@@ -2,7 +2,10 @@ package com.ramiaka.grooming.pet.controller;
 
 import com.ramiaka.grooming.pet.controller.dto.CreatePetRequest;
 import com.ramiaka.grooming.pet.controller.dto.PetDetailResponse;
+import com.ramiaka.grooming.pet.controller.dto.PetProfilePhotoResponse;
+import com.ramiaka.grooming.pet.controller.dto.PetProfilePhotoThumbnailResponse;
 import com.ramiaka.grooming.pet.controller.dto.PetSummaryResponse;
+import com.ramiaka.grooming.pet.controller.dto.ProfilePhotoSize;
 import com.ramiaka.grooming.pet.controller.dto.UpdatePetRequest;
 import com.ramiaka.grooming.pet.service.PetService;
 import com.ramiaka.grooming.shared.web.ApiHeaders;
@@ -17,6 +20,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.Set;
@@ -26,6 +30,7 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,6 +42,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.ServletWebRequest;
 
 @RestController
 @RequestMapping(ApiPaths.PETS)
@@ -88,16 +94,29 @@ public class PetController {
     @GetMapping("/{id}/profile-photo")
     @Operation(
             summary = "Foto de perfil de una mascota en binario (activa o inactiva); admite If-None-Match",
-            parameters =
-                    @Parameter(
-                            name = "v",
-                            in = ParameterIn.QUERY,
-                            description = "profilePhotoVersion para cambiar la URL cuando cambia la foto; se ignora",
-                            schema = @Schema(type = "string")),
+            parameters = {
+                @Parameter(
+                        name = "v",
+                        in = ParameterIn.QUERY,
+                        description = "profilePhotoVersion para cambiar la URL cuando cambia la foto; se ignora",
+                        schema = @Schema(type = "string")),
+                @Parameter(
+                        name = "size",
+                        in = ParameterIn.QUERY,
+                        description = "original (defecto) o thumb: JPEG con el lado menor de hasta 160 px y ETag"
+                                + " \"<version>-thumb\". Si no se puede generar, se sirve el original con ese ETag; si el"
+                                + " fallo es transitorio, el original sin ETag y con Cache-Control: no-store",
+                        schema =
+                                @Schema(
+                                        type = "string",
+                                        allowableValues = {"original", "thumb"},
+                                        defaultValue = "original"))
+            },
             responses = {
                 @ApiResponse(
                         responseCode = "200",
-                        description = "Bytes de la foto",
+                        description = "Bytes de la foto (miniatura JPEG con size=thumb). Cache-Control: private,"
+                                + " max-age=86400; no-store y sin ETag en el fallback transitorio de size=thumb",
                         content = {
                             @Content(
                                     mediaType = MediaType.IMAGE_JPEG_VALUE,
@@ -108,18 +127,45 @@ public class PetController {
                         }),
                 @ApiResponse(responseCode = "304", description = "La foto no cambió (If-None-Match)"),
                 @ApiResponse(
+                        responseCode = "400",
+                        description = "VALIDATION_FAILED (id no numérico o size inválido)",
+                        content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE)),
+                @ApiResponse(
                         responseCode = "404",
                         description = "PET_NOT_FOUND o PET_PROFILE_PHOTO_NOT_FOUND",
                         content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE))
             })
-    public ResponseEntity<byte[]> getProfilePhoto(@PathVariable Long id) {
+    public ResponseEntity<byte[]> getProfilePhoto(
+            @PathVariable Long id,
+            @Parameter(hidden = true) @RequestParam(defaultValue = "original") ProfilePhotoSize size,
+            HttpServletRequest request) {
         var photo = pets.getProfilePhoto(id);
-        return ResponseEntity.ok()
-                .eTag("\"" + photo.version() + "\"")
-                .header(HttpHeaders.CACHE_CONTROL, PROFILE_PHOTO_CACHE_CONTROL)
-                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
-                .contentType(MediaType.parseMediaType(photo.mediaType()))
-                .body(photo.content());
+        if (size == ProfilePhotoSize.ORIGINAL) {
+            return profilePhoto("\"" + photo.version() + "\"", photo);
+        }
+        var eTag = "\"" + photo.version() + "-thumb\"";
+        // Response-less check: same If-None-Match rules as Spring MVC, decided before rendering the thumbnail.
+        if (new ServletWebRequest(request).checkNotModified(eTag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                    .eTag(eTag)
+                    .header(HttpHeaders.CACHE_CONTROL, PROFILE_PHOTO_CACHE_CONTROL)
+                    .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                    .build();
+        }
+        return switch (pets.getProfilePhotoThumbnail(photo)) {
+            case PetProfilePhotoThumbnailResponse.Generated generated ->
+                profilePhoto(
+                        eTag,
+                        new PetProfilePhotoResponse(generated.content(), MediaType.IMAGE_JPEG_VALUE, photo.version()));
+            case PetProfilePhotoThumbnailResponse.Unavailable _ -> profilePhoto(eTag, photo);
+            // Not cacheable: the browser must not keep the original as if it were the thumbnail.
+            case PetProfilePhotoThumbnailResponse.Busy _ ->
+                ResponseEntity.ok()
+                        .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                        .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                        .contentType(MediaType.parseMediaType(photo.mediaType()))
+                        .body(photo.content());
+        };
     }
 
     @PutMapping("/{id}")
@@ -138,5 +184,14 @@ public class PetController {
     @Operation(summary = "Reactiva una mascota (idempotente)")
     public PetDetailResponse reactivate(@PathVariable Long id, @Valid @RequestBody VersionRequest request) {
         return pets.reactivate(id, request.version());
+    }
+
+    private static ResponseEntity<byte[]> profilePhoto(String eTag, PetProfilePhotoResponse photo) {
+        return ResponseEntity.ok()
+                .eTag(eTag)
+                .header(HttpHeaders.CACHE_CONTROL, PROFILE_PHOTO_CACHE_CONTROL)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .contentType(MediaType.parseMediaType(photo.mediaType()))
+                .body(photo.content());
     }
 }

@@ -5,6 +5,7 @@ import com.ramiaka.grooming.pet.model.pet.enums.DogSocialization;
 import com.ramiaka.grooming.pet.model.pet.enums.DryerNoiseReaction;
 import com.ramiaka.grooming.pet.model.pet.enums.ManipulationTolerance;
 import com.ramiaka.grooming.pet.model.pet.enums.ToolsReaction;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -64,7 +65,16 @@ public record CreatePetRequest(
         @Nullable DogSocialization dogSocialization,
         @Nullable String socializationNotes,
         boolean allowPhotos,
-        @Nullable @Size(max = 360000) String profilePhotoUrl,
+
+        @Schema(
+                description =
+                        "Data URL JPEG o PNG (base64 estándar), hasta 360000 caracteres y 256 KiB decodificados; la cabecera"
+                                + " debe ser legible y declarar como máximo 4096 px por lado y 16 MP (ADR 0014 / 0024). null o"
+                                + " blanco = sin foto")
+        @Nullable
+        @Size(max = 360000)
+        String profilePhotoUrl,
+
         @Nullable String notes) {
 
     @AssertTrue(message = "ageValue y ageUnitId deben ir ambos o ninguno")
