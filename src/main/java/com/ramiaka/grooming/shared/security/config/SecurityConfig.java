@@ -84,8 +84,8 @@ public class SecurityConfig {
         config.setAllowedOrigins(properties.corsAllowedOrigins());
         config.setAllowedOriginPatterns(properties.corsAllowedOriginPatterns());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
-        config.setExposedHeaders(List.of("Location"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "If-None-Match"));
+        config.setExposedHeaders(List.of("Location", "ETag"));
         config.setAllowCredentials(false);
         config.setMaxAge(Duration.ofHours(1));
         var source = new UrlBasedCorsConfigurationSource();

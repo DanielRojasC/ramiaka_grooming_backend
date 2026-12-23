@@ -370,6 +370,11 @@ public class Pet extends BaseEntity {
         return profilePhotoUrl;
     }
 
+    /** @see PetProfilePhoto#versionOf */
+    public @Nullable String getProfilePhotoVersion() {
+        return PetProfilePhoto.versionOf(profilePhotoUrl);
+    }
+
     public boolean isHasBittenBefore() {
         return hasBittenBefore;
     }

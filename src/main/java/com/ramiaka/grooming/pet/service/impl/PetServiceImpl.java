@@ -20,10 +20,14 @@ import com.ramiaka.grooming.pet.NewPetCommand;
 import com.ramiaka.grooming.pet.PetSnapshot;
 import com.ramiaka.grooming.pet.controller.dto.CreatePetRequest;
 import com.ramiaka.grooming.pet.controller.dto.PetDetailResponse;
+import com.ramiaka.grooming.pet.controller.dto.PetProfilePhotoResponse;
 import com.ramiaka.grooming.pet.controller.dto.PetSummaryResponse;
 import com.ramiaka.grooming.pet.controller.dto.UpdatePetRequest;
 import com.ramiaka.grooming.pet.exception.enums.PetError;
 import com.ramiaka.grooming.pet.model.pet.Pet;
+import com.ramiaka.grooming.pet.model.pet.PetListing;
+import com.ramiaka.grooming.pet.model.pet.PetProfilePhoto;
+import com.ramiaka.grooming.pet.repository.pet.PetListingRepository;
 import com.ramiaka.grooming.pet.repository.pet.PetRepository;
 import com.ramiaka.grooming.pet.repository.pet.PetSpecifications;
 import com.ramiaka.grooming.pet.service.PetService;
@@ -59,6 +63,7 @@ public class PetServiceImpl implements PetService {
     private static final Set<String> TEXT_SORTS = Set.of("name");
 
     private final PetRepository pets;
+    private final PetListingRepository listings;
     private final SpeciesRepository species;
     private final BreedRepository breeds;
     private final SexRepository sexes;
@@ -71,6 +76,7 @@ public class PetServiceImpl implements PetService {
 
     public PetServiceImpl(
             PetRepository pets,
+            PetListingRepository listings,
             SpeciesRepository species,
             BreedRepository breeds,
             SexRepository sexes,
@@ -81,6 +87,7 @@ public class PetServiceImpl implements PetService {
             ClientApi clientApi,
             IdempotencyService idempotency) {
         this.pets = pets;
+        this.listings = listings;
         this.species = species;
         this.breeds = breeds;
         this.sexes = sexes;
@@ -136,10 +143,12 @@ public class PetServiceImpl implements PetService {
         var term = SearchTerm.parse(query);
         var ownerIds = term == null ? List.<Long>of() : clientApi.findIdsMatching(term);
         var stablePage = PageRequests.withStableSort(pageable, DEFAULT_SORT, TEXT_SORTS);
-        var page = pets.findAll(PetSpecifications.of(term, ownerIds, status.activeFilter(), clientId), stablePage);
+        var page = listings.findAll(PetSpecifications.of(term, ownerIds, status.activeFilter(), clientId), stablePage);
 
-        var owners = clientApi.findContactsByIds(
-                page.getContent().stream().map(Pet::getClientId).distinct().toList());
+        var owners = clientApi.findContactsByIds(page.getContent().stream()
+                .map(PetListing::getClientId)
+                .distinct()
+                .toList());
         return page.map(pet -> PetSummaryResponse.from(
                 pet, Objects.requireNonNull(owners.get(pet.getClientId()), "owner of pet " + pet.getId())));
     }
@@ -147,6 +156,19 @@ public class PetServiceImpl implements PetService {
     @Override
     public PetDetailResponse get(Long id) {
         return toDetail(requirePet(id));
+    }
+
+    @Override
+    public PetProfilePhotoResponse getProfilePhoto(Long id) {
+        var stored = pets.findProfilePhotoUrlById(id);
+        if (stored.isEmpty() && !pets.existsById(id)) {
+            throw new NotFoundException(PetError.PET_NOT_FOUND);
+        }
+        var value = stored.orElse(null);
+        var version = PetProfilePhoto.versionOf(value);
+        var image = PetProfilePhoto.decode(value)
+                .orElseThrow(() -> new NotFoundException(PetError.PET_PROFILE_PHOTO_NOT_FOUND));
+        return new PetProfilePhotoResponse(image.content(), image.mediaType(), Objects.requireNonNull(version));
     }
 
     @Override

@@ -28,6 +28,10 @@ public interface PetRepository extends JpaRepository<Pet, Long>, JpaSpecificatio
     @Query("select p from Pet p where p.id = :id")
     Optional<Pet> findByIdForUpdate(@Param("id") Long id);
 
+    /** Reads only the photo column; empty when the pet does not exist or has no photo. */
+    @Query("select p.profilePhotoUrl from Pet p where p.id = :id")
+    Optional<String> findProfilePhotoUrlById(@Param("id") Long id);
+
     List<Pet> findByClientId(Long clientId);
 
     @Modifying(clearAutomatically = true)

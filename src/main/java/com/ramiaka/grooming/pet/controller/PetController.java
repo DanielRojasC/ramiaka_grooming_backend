@@ -11,6 +11,11 @@ import com.ramiaka.grooming.shared.web.ListStatus;
 import com.ramiaka.grooming.shared.web.PageRequests;
 import com.ramiaka.grooming.shared.web.dto.VersionRequest;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -20,6 +25,8 @@ import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,6 +44,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class PetController {
 
     private static final Set<String> SORTABLE = Set.of("name", "createdAt");
+    /** Present on 200 and 304, so Spring Security's no-cache header writer leaves it alone. */
+    private static final String PROFILE_PHOTO_CACHE_CONTROL = "private, max-age=86400";
+
+    private static final String X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
 
     private final PetService pets;
 
@@ -68,6 +79,47 @@ public class PetController {
     @Operation(summary = "Detalle de una mascota (activa o inactiva)")
     public PetDetailResponse get(@PathVariable Long id) {
         return pets.get(id);
+    }
+
+    /**
+     * No {@code produces}: the preset Content-Type skips Accept negotiation for the bytes, while errors stay
+     * negotiable as {@code application/problem+json} for clients sending {@code Accept: application/json}.
+     */
+    @GetMapping("/{id}/profile-photo")
+    @Operation(
+            summary = "Foto de perfil de una mascota en binario (activa o inactiva); admite If-None-Match",
+            parameters =
+                    @Parameter(
+                            name = "v",
+                            in = ParameterIn.QUERY,
+                            description = "profilePhotoVersion para cambiar la URL cuando cambia la foto; se ignora",
+                            schema = @Schema(type = "string")),
+            responses = {
+                @ApiResponse(
+                        responseCode = "200",
+                        description = "Bytes de la foto",
+                        content = {
+                            @Content(
+                                    mediaType = MediaType.IMAGE_JPEG_VALUE,
+                                    schema = @Schema(type = "string", format = "binary")),
+                            @Content(
+                                    mediaType = MediaType.IMAGE_PNG_VALUE,
+                                    schema = @Schema(type = "string", format = "binary"))
+                        }),
+                @ApiResponse(responseCode = "304", description = "La foto no cambió (If-None-Match)"),
+                @ApiResponse(
+                        responseCode = "404",
+                        description = "PET_NOT_FOUND o PET_PROFILE_PHOTO_NOT_FOUND",
+                        content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE))
+            })
+    public ResponseEntity<byte[]> getProfilePhoto(@PathVariable Long id) {
+        var photo = pets.getProfilePhoto(id);
+        return ResponseEntity.ok()
+                .eTag("\"" + photo.version() + "\"")
+                .header(HttpHeaders.CACHE_CONTROL, PROFILE_PHOTO_CACHE_CONTROL)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .contentType(MediaType.parseMediaType(photo.mediaType()))
+                .body(photo.content());
     }
 
     @PutMapping("/{id}")

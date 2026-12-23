@@ -3,6 +3,7 @@ package com.ramiaka.grooming.pet.service;
 import com.ramiaka.grooming.pet.PetApi;
 import com.ramiaka.grooming.pet.controller.dto.CreatePetRequest;
 import com.ramiaka.grooming.pet.controller.dto.PetDetailResponse;
+import com.ramiaka.grooming.pet.controller.dto.PetProfilePhotoResponse;
 import com.ramiaka.grooming.pet.controller.dto.PetSummaryResponse;
 import com.ramiaka.grooming.pet.controller.dto.UpdatePetRequest;
 import com.ramiaka.grooming.shared.web.ListStatus;
@@ -23,6 +24,14 @@ public interface PetService extends PetApi {
 
     /** @throws com.ramiaka.grooming.shared.error.exception.NotFoundException {@code PET_NOT_FOUND} */
     PetDetailResponse get(Long id);
+
+    /**
+     * Decoded profile photo of an active or inactive pet. Reads only the photo column.
+     *
+     * @throws com.ramiaka.grooming.shared.error.exception.NotFoundException {@code PET_NOT_FOUND}, or
+     *     {@code PET_PROFILE_PHOTO_NOT_FOUND} when the pet has no photo or the stored value cannot be decoded
+     */
+    PetProfilePhotoResponse getProfilePhoto(Long id);
 
     /**
      * Creates a pet for an existing owner. Order: validation 400 → idempotency → client 404 →
